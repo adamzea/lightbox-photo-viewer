@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Lightbox Photo Viewer
+GenericName=Photo Viewer
+Comment=Browse, rate, label, keyword, filter and export JPG, DNG and NEF photos
+Exec=lightbox-photo-viewer %f
+Icon=image-x-generic
+Terminal=false
+Categories=Graphics;Photography;Viewer;GTK;
+MimeType=image/jpeg;image/x-adobe-dng;image/x-nikon-nef;
+Keywords=photo;raw;rating;label;keyword;xmp;lightroom;bridge;export;
+StartupNotify=true

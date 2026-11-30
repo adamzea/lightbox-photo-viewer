@@ -1,0 +1,17 @@
+#!/usr/bin/python3
+"""Start Lightbox Photo Viewer: lightbox-photo-viewer [FOLDER or PHOTO]"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+for base in (os.path.dirname(HERE),                       # running from the source folder
+             os.path.expanduser("~/.local/share/lightbox-photo-viewer"),
+             "/usr/local/share/lightbox-photo-viewer",
+             "/usr/share/lightbox-photo-viewer"):
+    if os.path.isfile(os.path.join(base, "lightbox", "__init__.py")):
+        sys.path.insert(0, base)
+        break
+
+from lightbox.__main__ import run  # noqa: E402
+
+sys.exit(run())
