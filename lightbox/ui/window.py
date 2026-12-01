@@ -24,6 +24,7 @@ from .panel_filters import FiltersPanel
 from .panel_keywords import KeywordsPanel
 from .panel_rating import RatingPanel
 from .panel_transfer import TransferPanel
+from .panes import PanelSwitcher, SidePane, make_shrinkable
 from .prefs import PreferencesDialog
 from .viewer import PhotoViewer
 from .widgets import button, hbox, mnemonic_label, set_margins, show_message, vbox
@@ -41,6 +42,9 @@ SHORTCUTS = [
     ("Enter", "View the selected photo larger"),
     ("Left / Right", "Previous or next photo in the large view"),
     ("Escape", "Go back from the large view to the thumbnails"),
+    ("+ / -  or mouse wheel", "Zoom in or out in the large view"),
+    ("Z  or double-click", "Switch between Fit to Window and 100% in the large view"),
+    ("Drag with the left button", "Move around a zoomed-in photo"),
     ("Ctrl+A", "Select all photos"),
     ("Ctrl+Shift+A", "Select no photos"),
     ("Ctrl+I", "Invert the selection"),
@@ -77,7 +81,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.file_job = None          # "exporting" or "copying or moving" while running
         self.last_move = []           # (from, to) file pairs of the last move
         self.last_move_text = ""
-        self._dng_mode = settings.get("dng_write_mode")
+        self._dng_mode = settings.get("dng_metadata_mode")
         key = settings.get("thumb_size")
         self.thumb_key = key if key in THUMB_PX else "medium"
         self.loader = FolderLoader(self._read_meta, self._make_thumb, self._on_meta_batch,
@@ -96,22 +100,20 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self.folders = FolderTree(show_hidden=settings.get("show_hidden_folders"))
         set_margins(self.folders, 6)
-        self.folders.set_size_request(180, -1)
+        self.folders.set_size_request(140, -1)
         self.folders.connect("folder-chosen", lambda w, p: self.open_folder(p, reveal=False))
 
         self.grid = ThumbnailGrid(self.scheme, self._on_selection_changed, self.open_viewer,
                                   self._on_visible_changed)
         self.grid.set_px(THUMB_PX[self.thumb_key])
-        self.viewer = PhotoViewer(self.scheme, self.close_viewer, self.viewer_previous,
-                                  self.viewer_next)
+        self.viewer = PhotoViewer(self.scheme, self.viewer_previous, self.viewer_next)
         self.stack = Gtk.Stack()
         self.stack.add_named(self.grid, "grid")
         self.stack.add_named(self._build_message_page(), "message")
         self.stack.add_named(self.viewer, "viewer")
 
-        self.notebook = Gtk.Notebook()
-        # Tabs down the left edge: every tab name stays readable, no scroll arrows.
-        self.notebook.set_tab_pos(Gtk.PositionType.LEFT)
+        # Page buttons that wrap onto more rows as the panel narrows.
+        self.tabs = PanelSwitcher()
         self.rating_panel = RatingPanel(self)
         self.keywords_panel = KeywordsPanel(self)
         self.filters_panel = FiltersPanel(self)
@@ -124,19 +126,25 @@ class MainWindow(Gtk.ApplicationWindow):
                              (self.transfer_panel, "Copy & Move"),
                              (self.export_panel, "Export"),
                              (self.details_panel, "Details")):
-            label = Gtk.Label(label=title, xalign=0)
-            self.notebook.append_page(panel, label)
-            self.notebook.child_set_property(panel, "tab-fill", True)
-        self.notebook.set_size_request(430, -1)
+            self.tabs.append_page(panel, title)
+            make_shrinkable(panel)            # the panel can be dragged narrow
+        self.tabs.set_size_request(220, -1)
         self._rebuild_preset_menus()
 
+        # Each side panel sits next to a thin strip whose triangle collapses it.
+        self.folders_pane = SidePane(self.folders, "left", "Folders panel",
+                                     self.set_show_folders)
+        self.side_pane = SidePane(self.tabs, "right", "side panel", self.set_show_side)
         self.inner = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
         self.inner.pack1(self.stack, True, False)
-        self.inner.pack2(self.notebook, False, False)
+        self.inner.pack2(self.side_pane, False, False)
         self.outer = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
-        self.outer.pack1(self.folders, False, False)
+        self.outer.pack1(self.folders_pane, False, False)
         self.outer.pack2(self.inner, True, False)
         self.outer.set_position(settings.get("folders_pane_width"))
+        self._placing = False
+        self.outer.connect("notify::position", self._on_outer_moved)
+        self.inner.connect("notify::position", self._on_inner_moved)
         root.pack_start(self.outer, True, True, 0)
         root.pack_start(Gtk.Separator(), False, False, 0)
         root.pack_start(self._build_statusbar(), False, False, 0)
@@ -146,9 +154,11 @@ class MainWindow(Gtk.ApplicationWindow):
         self.connect("window-state-event", self._on_window_state)
         self.show_all()
         self.progress_bar.hide()
-        self.folders.set_visible(settings.get("show_folders_panel"))
-        self.notebook.set_visible(settings.get("show_side_panel"))
-        GLib.idle_add(self._place_side_pane)
+        self.toolbar.set_visible(settings.get("show_toolbar"))
+        self.pathbar.set_visible(settings.get("show_addressbar"))
+        self.folders_pane.set_expanded(settings.get("show_folders_panel"))
+        self.side_pane.set_expanded(settings.get("show_side_panel"))
+        GLib.idle_add(self._place_panes)
         self._show_center_message("No folder is open",
                                   "Choose a folder in the Folders list on the left, or choose "
                                   "File > Open Folder…")
@@ -223,6 +233,11 @@ class MainWindow(Gtk.ApplicationWindow):
         m = menu("_Photo")
         item(m, "_View Larger", self.view_selected, shown="Return")
         item(m, "_Back to Thumbnails", self.close_viewer, shown="Escape")
+        zoom = submenu(m, "_Zoom (Large View)")
+        item(zoom, "_Fit to Window", lambda: self.viewer.set_fit(True), shown="z")
+        item(zoom, "_Actual Size (100%)", lambda: self.viewer.set_zoom(1.0))
+        item(zoom, "Zoom _In", self.viewer_zoom_in, shown="plus")
+        item(zoom, "Zoom _Out", self.viewer_zoom_out, shown="minus")
         m.append(Gtk.SeparatorMenuItem())
         r = submenu(m, "Star _Rating")
         item(r, "_No Rating", lambda: self.set_rating(0), shown="0")
@@ -271,10 +286,15 @@ class MainWindow(Gtk.ApplicationWindow):
                                           self.settings.get("include_subfolders"),
                                           self.set_include_subfolders)
         m.append(Gtk.SeparatorMenuItem())
+        self.toolbar_menu_item = check(m, "Show T_oolbar (first row of buttons)",
+                                       self.settings.get("show_toolbar"), self.set_show_toolbar)
+        self.addressbar_menu_item = check(m, "Show _Address Bar (Folder box)",
+                                          self.settings.get("show_addressbar"),
+                                          self.set_show_addressbar)
         self.folders_menu_item = check(m, "Show _Folders Panel",
                                        self.settings.get("show_folders_panel"),
                                        self.set_show_folders)
-        self.side_menu_item = check(m, "Show Side _Panel (Rating, Keywords, Filters, Export)",
+        self.side_menu_item = check(m, "Show Side _Panel (Rating, Keywords, Filters, Export…)",
                                     self.settings.get("show_side_panel"), self.set_show_side)
         m.append(Gtk.SeparatorMenuItem())
         item(m, "F_ull Screen", self.toggle_fullscreen, "F11")
@@ -286,6 +306,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _build_toolbar(self):
         flow = Gtk.FlowBox()
+        self.toolbar = flow
         flow.set_selection_mode(Gtk.SelectionMode.NONE)
         flow.set_homogeneous(False)
         flow.set_max_children_per_line(30)
@@ -305,7 +326,8 @@ class MainWindow(Gtk.ApplicationWindow):
         add(button("_Refresh", self.refresh, "Read this folder again (F5)"))
         add(button("Select _All", self.select_all, "Select every photo shown (Ctrl+A)"))
         add(button("Select _None", self.select_none, "Select no photos (Ctrl+Shift+A)"))
-        self.view_button = button("_View Larger", self.view_selected,
+        # Becomes "Back to Thumbnails" while a photo is shown large.
+        self.view_button = button("_View Larger", self.toggle_large_view,
                                   "Show the selected photo large (Enter)")
         add(self.view_button)
 
@@ -339,6 +361,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _build_pathbar(self):
         bar = hbox(6)
+        self.pathbar = bar
         set_margins(bar, 4)
         bar.set_margin_start(8)
         self.path_entry = Gtk.Entry()
@@ -387,11 +410,84 @@ class MainWindow(Gtk.ApplicationWindow):
         bar.pack_start(self.progress_bar, False, False, 0)
         return bar
 
-    def _place_side_pane(self):
-        width = self.inner.get_allocated_width()
-        if width > 400:
-            self.inner.set_position(max(200, width - self.settings.get("side_pane_width")))
+    # ================================================================ panes
+    def _place_panes(self):
+        """Put both dividers where the panels' saved widths (or collapsed strips) need them."""
+        self._placing = True
+        try:
+            if self.folders_pane.expanded:
+                self.outer.set_position(self.settings.get("folders_pane_width"))
+            else:
+                self.outer.set_position(0)          # shrinks to the strip
+            width = self.inner.get_allocated_width()
+            if self.side_pane.expanded:
+                if width > 300:
+                    self.inner.set_position(max(150, width - self.settings.get("side_pane_width")))
+            else:
+                self.inner.set_position(max(0, width))  # grows to leave only the strip
+        finally:
+            GLib.idle_add(self._done_placing)
         return False
+
+    def _done_placing(self):
+        self._placing = False
+        return False
+
+    def _on_outer_moved(self, *args):
+        # Dragging a collapsed Folders panel's divider open expands it.
+        if self._placing or self.folders_pane.expanded:
+            return
+        if self.outer.get_position() > self.folders_pane.strip_width() + 40:
+            self.settings.set("folders_pane_width", self.outer.get_position())
+            self.set_show_folders(True)
+
+    def _on_inner_moved(self, *args):
+        if self._placing or self.side_pane.expanded:
+            return
+        side = self.inner.get_allocated_width() - self.inner.get_position()
+        if side > self.side_pane.strip_width() + 40:
+            self.settings.set("side_pane_width", side)
+            self.set_show_side(True)
+
+    def _remember_pane_widths(self):
+        if self.folders_pane.expanded and self.outer.get_position() > 60:
+            self.settings.set("folders_pane_width", self.outer.get_position())
+        if self.side_pane.expanded:
+            side = self.inner.get_allocated_width() - self.inner.get_position()
+            if side > 120:
+                self.settings.set("side_pane_width", side)
+
+    def set_show_folders(self, on):
+        if on == self.folders_pane.expanded:
+            self._sync_controls()
+            return
+        if not on:
+            self._remember_pane_widths()
+        self.folders_pane.set_expanded(on)
+        self.settings.set("show_folders_panel", on)
+        self._sync_controls()
+        GLib.idle_add(self._place_panes)
+
+    def set_show_side(self, on):
+        if on == self.side_pane.expanded:
+            self._sync_controls()
+            return
+        if not on:
+            self._remember_pane_widths()
+        self.side_pane.set_expanded(on)
+        self.settings.set("show_side_panel", on)
+        self._sync_controls()
+        GLib.idle_add(self._place_panes)
+
+    def set_show_toolbar(self, on):
+        self.toolbar.set_visible(on)
+        self.settings.set("show_toolbar", on)
+        self._sync_controls()
+
+    def set_show_addressbar(self, on):
+        self.pathbar.set_visible(on)
+        self.settings.set("show_addressbar", on)
+        self._sync_controls()
 
     # ================================================================ folders
     def open_initial(self, path=None):
@@ -428,7 +524,7 @@ class MainWindow(Gtk.ApplicationWindow):
                                       "You don't have permission to read %s." % path)
             self._update_counts()
             return
-        self._dng_mode = self.settings.get("dng_write_mode")
+        self._dng_mode = self.settings.get("dng_metadata_mode")
         known = {i.path: i for i in self.items} if reuse else {}
         items = []
         for found in scan_folder(path, recursive=self.settings.get("include_subfolders"),
@@ -572,7 +668,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.folder is None:
             return
         if not self.items:
-            body = "This folder has no JPG, DNG or NEF photos."
+            body = "This folder has no JPG, DNG or RAW photos."
             if not self.settings.get("include_subfolders"):
                 body += (" To see photos in the folders inside it, turn on "
                          "\"Include photos in subfolders\".")
@@ -688,7 +784,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     remove_keywords=tuple(remove))
 
     def _write(self, items, summary, **changes):
-        dng_mode = self.settings.get("dng_write_mode")
+        dng_mode = self.settings.get("dng_metadata_mode")
         for item in items:
             item.serial += 1
             if item.meta is not None:
@@ -898,8 +994,32 @@ class MainWindow(Gtk.ApplicationWindow):
         self.grid.select_items([item], scroll=False)
         self.stack.set_visible_child_name("viewer")
         self.viewer.show_item(item, index, len(self.grid.items))
+        self.viewer.area.grab_focus()
+        self._update_view_button()
         self._refresh_selection_panels([item])
         self._update_counts()
+
+    def toggle_large_view(self):
+        if self.stack.get_visible_child_name() == "viewer":
+            self.close_viewer()
+        else:
+            self.view_selected()
+
+    def _update_view_button(self):
+        if self.stack.get_visible_child_name() == "viewer":
+            self.view_button.set_label("_Back to Thumbnails")
+            self.view_button.set_tooltip_text("Return to the thumbnails (Escape)")
+        else:
+            self.view_button.set_label("_View Larger")
+            self.view_button.set_tooltip_text("Show the selected photo large (Enter)")
+
+    def viewer_zoom_in(self):
+        if self.stack.get_visible_child_name() == "viewer":
+            self.viewer.zoom_in()
+
+    def viewer_zoom_out(self):
+        if self.stack.get_visible_child_name() == "viewer":
+            self.viewer.zoom_out()
 
     def _viewer_step(self, step):
         if self.stack.get_visible_child_name() != "viewer" or self.viewer.item is None:
@@ -908,7 +1028,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if 0 <= index < len(self.grid.items):
             item = self.grid.items[index]
             self.grid.select_items([item], scroll=False)
-            self.viewer.show_item(item, index, len(self.grid.items))
+            self.viewer.show_item(item, index, len(self.grid.items), keep_zoom=True)
             self._refresh_selection_panels([item])
 
     def viewer_next(self):
@@ -922,6 +1042,7 @@ class MainWindow(Gtk.ApplicationWindow):
             item = self.viewer.item
             self.viewer.clear()
             self.stack.set_visible_child_name("grid")
+            self._update_view_button()
             return item
         return None
 
@@ -996,24 +1117,18 @@ class MainWindow(Gtk.ApplicationWindow):
             self.reverse_menu_item.set_active(self.settings.get("sort_reverse"))
             self.subfolders_check.set_active(self.settings.get("include_subfolders"))
             self.subfolders_menu_item.set_active(self.settings.get("include_subfolders"))
-            self.folders_menu_item.set_active(self.folders.get_visible())
-            self.side_menu_item.set_active(self.notebook.get_visible())
+            self.folders_menu_item.set_active(self.folders_pane.expanded)
+            self.side_menu_item.set_active(self.side_pane.expanded)
+            self.toolbar_menu_item.set_active(self.toolbar.get_visible())
+            self.addressbar_menu_item.set_active(self.pathbar.get_visible())
         finally:
             self._syncing = False
 
-    def set_show_folders(self, on):
-        self.folders.set_visible(on)
-        self.settings.set("show_folders_panel", on)
-
-    def set_show_side(self, on):
-        self.notebook.set_visible(on)
-        self.settings.set("show_side_panel", on)
-
     def show_tab(self, panel):
-        if not self.notebook.get_visible():
+        if not self.side_pane.expanded:
             self.set_show_side(True)
             self._sync_controls()
-        self.notebook.set_current_page(self.notebook.page_num(panel))
+        self.tabs.set_current_page(self.tabs.page_num(panel))
 
     def focus_keywords(self):
         self.show_tab(self.keywords_panel)
@@ -1048,7 +1163,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.thumbcache = ThumbCache(shared=self.settings.get("shared_thumbnail_cache"))
         if "show_hidden_folders" in changed:
             self.folders.set_show_hidden(self.settings.get("show_hidden_folders"))
-        if changed & {"dng_write_mode", "show_hidden_folders"}:
+        if changed & {"dng_metadata_mode", "show_hidden_folders"}:
             self.refresh()
 
     def show_shortcuts(self):
@@ -1067,7 +1182,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def show_about(self):
         show_message(self, "%s %s" % (APP_NAME, VERSION),
-                     "Browse folders of JPG, DNG and NEF photos, and rate, label, keyword, "
+                     "Browse folders of JPG, DNG and RAW photos, and rate, label, keyword, "
                      "filter and export them. Ratings, labels and keywords are saved as XMP "
                      "data where Adobe Bridge and Lightroom Classic read them.", error=False)
 
@@ -1113,6 +1228,15 @@ class MainWindow(Gtk.ApplicationWindow):
             if key == Gdk.KEY_Escape:
                 self.close_viewer()
                 return True
+            if key in (Gdk.KEY_plus, Gdk.KEY_equal, Gdk.KEY_KP_Add):
+                self.viewer.zoom_in()
+                return True
+            if key in (Gdk.KEY_minus, Gdk.KEY_underscore, Gdk.KEY_KP_Subtract):
+                self.viewer.zoom_out()
+                return True
+            if key in (Gdk.KEY_z, Gdk.KEY_Z):
+                self.viewer.toggle_zoom()
+                return True
             if key in (Gdk.KEY_Right, Gdk.KEY_Page_Down, Gdk.KEY_space):
                 self.viewer_next()
                 return True
@@ -1141,11 +1265,7 @@ class MainWindow(Gtk.ApplicationWindow):
             s.set("window_width", width)
             s.set("window_height", height)
         s.set("window_maximized", self._maximized)
-        if self.folders.get_visible():
-            s.set("folders_pane_width", self.outer.get_position())
-        if self.notebook.get_visible():
-            s.set("side_pane_width", max(300, self.inner.get_allocated_width()
-                                         - self.inner.get_position()))
+        self._remember_pane_widths()
         self.export_panel.save_settings()
         s.save()
         self.loader.cancel()

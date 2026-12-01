@@ -1,6 +1,6 @@
 # Lightbox Photo Viewer
 
-A photo viewer for Debian Linux. It browses folders of **JPG, DNG and NEF** photos and
+A photo viewer for Debian Linux. It browses folders of **JPG, DNG and RAW** photos and
 shows them as thumbnails. You can rate them with stars, give them color labels and
 keywords, filter by that information, and export resized copies.
 
@@ -34,7 +34,7 @@ Other options:
 |---|---|
 | `sh install.sh --system` | Installs for every user, under `/usr/local` |
 | `sh install.sh --no-deps` | Skips installing Debian packages |
-| `sh packaging/build-deb.sh` | Builds `dist/lightbox-photo-viewer_1.0.0_all.deb`, which you install with `sudo apt install ./dist/lightbox-photo-viewer_1.0.0_all.deb` |
+| `sh packaging/build-deb.sh` | Builds `dist/lightbox-photo-viewer_1.1.0_all.deb`, which you install with `sudo apt install ./dist/lightbox-photo-viewer_1.1.0_all.deb` |
 | `python3 -m lightbox` | Runs it straight from this folder, without installing |
 | `sh uninstall.sh` | Removes it. Add `--purge` to also remove its settings. Your photos and `.xmp` files are never touched. |
 
@@ -55,10 +55,25 @@ lightbox-photo-viewer ~/Pictures/2024-06-Trip
   subfolders** to see a whole shoot at once.
 * **Thumbnails** (middle): each photo shows its filename, its rating as stars *and*
   words ("3 stars", "Rejected", "No rating"), and its label as a colored chip with the
-  label's name. Double-click a photo, or press Enter, to see it large. In the large view
-  you get **Previous Photo**, **Next Photo**, **Fit to Window** and **Actual Size
-  (100%)**.
-* **Side panel tabs** (right):
+  label's name.
+* **Large view**: double-click a photo, or press Enter or **View Larger**, to see it
+  large.
+  * The **View Larger** button becomes **Back to Thumbnails**.
+  * **Previous Photo** and **Next Photo** step through the photos.
+  * The **Zoom** drop-down offers Fit to Window and 25% to 800%.
+  * The mouse wheel zooms in and out around the pointer.
+  * Dragging with the left button moves around a zoomed photo.
+  * Double-click (or Z) switches between Fit to Window and 100%.
+  * Each photo opens fitted to the window. Previous and Next keep the zoom, which helps
+    when comparing a burst.
+* **Hiding parts of the window**:
+  * The thin bar beside each side panel has a small triangle. When it points toward
+    the window edge, it hides the panel; when it points inward, it brings the panel
+    back. Dragging a hidden panel's divider also brings it back.
+  * The **View** menu has the same switches, plus **Show Toolbar** (the first row of
+    buttons) and **Show Address Bar** (the Folder box).
+* **Side panel** (right): its page buttons wrap onto more rows when you drag the panel
+  narrower. The pages are:
   * **Rating & Label**: buttons for No rating, 1–5 stars, Rejected, and each color
     label.
   * **Keywords**: add keywords to the selected photos, or tick and untick the
@@ -85,6 +100,8 @@ Shortcuts**.
 | Alt+Delete | Mark as Rejected |
 | Enter / Escape | Open or close the large view |
 | Left / Right | Previous or next photo in the large view |
+| + / - or mouse wheel | Zoom in or out in the large view |
+| Z or double-click | Switch between Fit to Window and 100% |
 | Ctrl+A, Ctrl+Shift+A, Ctrl+I | Select all, select none, invert the selection |
 | Ctrl+Alt+1 to Ctrl+Alt+9 | Run the first nine copy or move presets |
 | Ctrl+Z | Undo the last move |
@@ -98,8 +115,30 @@ Number keys never interfere with typing in text boxes.
 | File type | Where ratings, labels and keywords are saved |
 |---|---|
 | JPG | Inside the file, as XMP. IPTC keywords and Windows' EXIF rating are kept in step if the file already has them. |
-| NEF | In a separate `NAME.xmp` file next to the photo, just like Adobe programs. **The NEF itself is never changed.** Existing sidecars are updated, and everything else in them (such as Lightroom develop settings) is kept. |
-| DNG | Inside the file, which is where Bridge and Lightroom read it. Preferences can switch this to a separate `.xmp` file, but Adobe programs ignore those for DNGs. |
+| RAW | In a separate `NAME.xmp` file next to the photo, just like Adobe programs. **The raw file itself is never changed.** Existing sidecars are updated, and everything else in them (such as Lightroom develop settings) is kept. |
+
+**RAW** covers camera raw formats other than DNG, recognized by file extension:
+
+* Nikon NEF and NRW
+* Canon CR2, CR3 and CRW
+* Sony ARW, SR2 and SRF
+* Fujifilm RAF
+* Olympus and OM System ORF
+* Panasonic and Leica RW2, RWL and RAW
+* Pentax PEF
+* Samsung SRW
+* Hasselblad 3FR and FFF
+* Phase One IIQ
+* Kodak DCR and KDC
+* Sigma X3F
+* a few others
+
+**Details** shows each photo's actual format, such as "RAW (CR3)". The **File type**
+filter lists the raw formats in the open folder, such as "RAW (NEF, CR3)".
+Thumbnails use the preview the camera stores in the file. A format whose preview
+can't be read shows "No preview available", but it can still be rated, labeled,
+copied and moved.
+| DNG | **Automatic** (the default): in the `NAME.xmp` file next to the DNG when there is one (newer Adobe software writes these), otherwise inside the DNG. Preferences can choose "always inside the DNG" or "always a separate .xmp file" instead. |
 
 * **Stars** are `xmp:Rating` (0–5). Bridge's **Rejected** is rating −1.
 * **Keywords** are `dc:subject`. Removing a keyword also removes matching entries from
@@ -187,13 +226,13 @@ Adobe's processing engine isn't available on Linux. So:
     Size** before updating.
   * The export results warn you when the preview is smaller than the size you asked
     for, or older than the latest change.
-* **Other edits** (exposure, color and so on) on NEF and JPG files can't be carried
+* **Other edits** (exposure, color and so on) on RAW and JPG files can't be carried
   over, and every export result says so for each photo.
 * **Raw files without an Adobe preview** are exported from either the camera's
-  built-in JPEG (fast, usually full size for NEF) or a fresh conversion of the raw data
+  built-in JPEG (fast, usually full size) or a fresh conversion of the raw data
   with LibRaw (`libraw-bin`).
 
-Tip: to export NEFs with all their Lightroom edits, convert them to DNG in Lightroom
+Tip: to export RAW files with all their Lightroom edits, convert them to DNG in Lightroom
 (**Library > Convert Photos to DNG**, with full-size previews).
 
 ## Themes
@@ -222,7 +261,7 @@ python3 -m pytest
 
 It covers:
 
-* reading and writing ratings, labels and keywords in JPG, NEF sidecars and DNG files
+* reading and writing ratings, labels and keywords in JPG files, RAW sidecars and DNG files
 * keeping Lightroom develop settings intact
 * read-only and damaged files
 * filters and sorting

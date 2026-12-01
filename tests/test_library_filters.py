@@ -20,7 +20,7 @@ def test_scan_folder(tmp_path):
     names = [i.name for i in scan_folder(str(tmp_path))]
     assert names == ["a.Nef", "b.JPG", "c.dng"]
     kinds = {i.name: i.kind for i in scan_folder(str(tmp_path))}
-    assert kinds == {"a.Nef": "NEF", "b.JPG": "JPG", "c.dng": "DNG"}
+    assert kinds == {"a.Nef": "RAW", "b.JPG": "JPG", "c.dng": "DNG"}
     deep = scan_folder(str(tmp_path), recursive=True)
     assert [i.name for i in deep][-1] == "d.jpeg"
     assert deep[-1].folder == "sub"
@@ -29,15 +29,30 @@ def test_scan_folder(tmp_path):
     assert scan_folder(str(tmp_path / "missing")) == []
 
 
+def test_other_camera_raw_formats_are_raw(tmp_path):
+    from lightbox.constants import file_type_text, photo_kind
+    for name in ("a.NEF", "b.nrw", "c.CR2", "d.cr3", "e.ARW", "f.raf", "g.ORF", "h.rw2",
+                 "i.PEF", "j.srw"):
+        assert photo_kind(name) == "RAW", name
+    assert photo_kind("x.dng") == "DNG"
+    assert photo_kind("x.mp4") is None and photo_kind("x.xmp") is None
+    assert file_type_text("/p/DSC_1.NEF", "RAW") == "RAW (NEF)"
+    assert file_type_text("/p/IMG_1.cr3", "RAW") == "RAW (CR3)"
+    assert file_type_text("/p/IMG_1.dng", "DNG") == "DNG"
+    (tmp_path / "IMG_1.CR3").write_bytes(b"x")
+    (tmp_path / "IMG_1.xmp").write_bytes(b"x")
+    assert [(i.name, i.kind) for i in scan_folder(str(tmp_path))] == [("IMG_1.CR3", "RAW")]
+
+
 def test_natural_and_metadata_sorting():
     items = [item("IMG_10.jpg", rating=1), item("IMG_2.jpg", rating=5, label="Blue"),
-             item("IMG_1.NEF", "NEF", rating=3, label="Red",
+             item("IMG_1.NEF", "RAW", rating=3, label="Red",
                   date_taken=dt.datetime(2020, 1, 1))]
     assert [i.name for i in sort_items(items, "name")] == ["IMG_1.NEF", "IMG_2.jpg", "IMG_10.jpg"]
     assert [i.meta.rating for i in sort_items(items, "rating")] == [5, 3, 1]
     assert [i.name for i in sort_items(items, "label", scheme=SCHEME)][:2] == ["IMG_1.NEF",
                                                                               "IMG_2.jpg"]
-    assert sort_items(items, "type")[-1].kind == "NEF"
+    assert sort_items(items, "type")[-1].kind == "RAW"
     assert sort_items(items, "date")[-1].name == "IMG_1.NEF"   # undated use file time (1970)
     assert [i.name for i in sort_items(items, "name", reverse=True)][0] == "IMG_10.jpg"
 
@@ -61,12 +76,12 @@ def test_rating_filters():
 
 
 def test_label_kind_keyword_filters():
-    items = [item("red.jpg", label="Select"), item("none.NEF", "NEF"),
+    items = [item("red.jpg", label="Select"), item("none.NEF", "RAW"),
              item("other.jpg", label="Keepers", keywords=["Dog", "Beach"]),
              item("blue.dng", "DNG", label="Blue", keywords=["dog"])]
     assert visible(items, labels=frozenset({"red", "none"})) == ["red.jpg", "none.NEF"]
     assert visible(items, labels=frozenset({"other"})) == ["other.jpg"]
-    assert visible(items, kinds=frozenset({"NEF", "DNG"})) == ["none.NEF", "blue.dng"]
+    assert visible(items, kinds=frozenset({"RAW", "DNG"})) == ["none.NEF", "blue.dng"]
     assert visible(items, keywords=("DOG",)) == ["other.jpg", "blue.dng"]
     assert visible(items, keywords=("dog", "beach"), keyword_mode="all") == ["other.jpg"]
     assert visible(items, keywords=("dog", "beach")) == ["other.jpg", "blue.dng"]

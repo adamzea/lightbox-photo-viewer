@@ -106,7 +106,7 @@ def test_name_conflicts(tmp_path):
     nef = make_nef(str(tmp_path / "DSC_1.NEF"))
     jpg = make_jpeg(str(tmp_path / "DSC_1.JPG"))
     o = opts(tmp_path)
-    first = run(nef, "NEF", o)
+    first = run(nef, "RAW", o)
     second = run(jpg, "JPG", o)
     assert os.path.basename(first.output) == "DSC_1.jpg"
     assert os.path.basename(second.output) == "DSC_1-2.jpg"
@@ -191,7 +191,7 @@ def test_nef_camera_jpeg_with_crop(tmp_path):
                   'crs:HasSettings="True" crs:HasCrop="True" crs:CropLeft="0.5" '
                   'crs:CropTop="0" crs:CropRight="1" crs:CropBottom="1" '
                   'crs:Exposure2012="+1.00" tiff:Orientation="6"')
-    r = run(src, "NEF", opts(tmp_path, limit_size=False))
+    r = run(src, "RAW", opts(tmp_path, limit_size=False))
     assert r.ok, r.notes
     # Right half (300 x 400) of the stored image, then turned for orientation 6.
     assert r.size == (400, 300)
@@ -203,7 +203,7 @@ def test_nef_camera_jpeg_with_crop(tmp_path):
         # The right half of the pattern is blue.
         red, green, blue = img.convert("RGB").getpixel((img.size[0] // 2, img.size[1] // 2))
         assert blue > red
-    off = run(src, "NEF", opts(tmp_path, limit_size=False, apply_crop=False, suffix="-full"))
+    off = run(src, "RAW", opts(tmp_path, limit_size=False, apply_crop=False, suffix="-full"))
     assert off.size == (400, 600)
 
 
@@ -222,7 +222,7 @@ def test_raw_conversion_failure_falls_back_to_preview(tmp_path, monkeypatch):
     import lightbox.export as export
     monkeypatch.setattr(export, "find_raw_converter", lambda: None)
     src = make_nef(str(tmp_path / "DSC_5.NEF"))
-    r = run(src, "NEF", opts(tmp_path, raw_source="convert"))
+    r = run(src, "RAW", opts(tmp_path, raw_source="convert"))
     assert r.ok
     assert any("Raw conversion failed" in n for n in r.notes)
 

@@ -3,9 +3,14 @@
 Where metadata lives, matching Adobe Bridge and Lightroom Classic:
 
 * JPG: XMP inside the file.
-* NEF: a sidecar "<name>.xmp" next to the photo. The NEF is never written.
-* DNG: XMP inside the file. Optionally a sidecar instead (Adobe programs
-  ignore DNG sidecars, so that is off by default).
+* RAW (NEF, CR2, CR3, ARW and other camera raw formats): a sidecar
+  "<name>.xmp" next to the photo. The raw file itself is never written.
+* DNG: depends on dng_mode.
+  * "auto" (the default) uses the "<name>.xmp" next to the DNG when there is
+    one, which newer Adobe software can write. Otherwise it uses the inside
+    of the file.
+  * "embedded" always uses the inside of the DNG.
+  * "sidecar" always uses a .xmp file.
 
 Only xmp:Rating, xmp:Label, dc:subject (with matching lr:hierarchicalSubject
 leaves on removal), IPTC keywords that already exist in a JPG, Windows'
@@ -107,9 +112,13 @@ def sidecar_path_for(path):
     return existing_sidecar(path) or os.path.splitext(path)[0] + ".xmp"
 
 
-def write_target(path, kind, dng_mode="embedded"):
+def dng_uses_sidecar(path, dng_mode):
+    return dng_mode == "sidecar" or (dng_mode == "auto" and existing_sidecar(path) is not None)
+
+
+def write_target(path, kind, dng_mode="auto"):
     """(file to write, is_sidecar) for a photo."""
-    if kind == "NEF" or (kind == "DNG" and dng_mode == "sidecar"):
+    if kind == "RAW" or (kind == "DNG" and dng_uses_sidecar(path, dng_mode)):
         return sidecar_path_for(path), True
     return path, False
 
@@ -196,6 +205,25 @@ def _first(meta, tags, interpreted=False):
     return ""
 
 
+def format_exposure(raw):
+    """Shutter speed text from an EXIF value like "24999/1000000": "1/40 s"."""
+    if not raw:
+        return ""
+    try:
+        if "/" in raw:
+            num, den = raw.split("/", 1)
+            value = float(num) / float(den)
+        else:
+            value = float(raw)
+    except (ValueError, ZeroDivisionError):
+        return ""
+    if value <= 0:
+        return ""
+    if value < 1:
+        return "1/%d s" % round(1 / value)
+    return "%s s" % ("%.1f" % value).rstrip("0").rstrip(".")
+
+
 def camera_name(make, model):
     make = (make or "").strip()
     model = (model or "").strip()
@@ -226,7 +254,7 @@ def merge_keywords(current, add=(), remove=()):
 
 # ---------------------------------------------------------------- reading
 
-def read_photo_meta(path, kind=None, dng_mode="embedded"):
+def read_photo_meta(path, kind=None, dng_mode="auto"):
     """Read everything the viewer shows about a photo. Never raises."""
     kind = kind or photo_kind(path)
     pm = PhotoMeta()
@@ -243,8 +271,8 @@ def read_photo_meta(path, kind=None, dng_mode="embedded"):
 def _read_into(pm, path, kind, dng_mode):
     f = exiv.Meta(path)
     x = f  # where rating, label and keywords come from
-    sidecar = existing_sidecar(path) if kind in ("NEF", "DNG") else None
-    use_sidecar = kind == "NEF" or (kind == "DNG" and dng_mode == "sidecar")
+    sidecar = existing_sidecar(path) if kind in ("RAW", "DNG") else None
+    use_sidecar = kind == "RAW" or (kind == "DNG" and dng_uses_sidecar(path, dng_mode))
 
     if kind == "JPG":
         pm.storage = "Inside the JPG file"
@@ -301,10 +329,15 @@ def _read_into(pm, path, kind, dng_mode):
                or _first(x, ["Xmp.aux.Lens", "Xmp.exifEX.LensModel"])
                or _first(f, ["Exif.NikonLd4.LensIDNumber", "Exif.NikonLd3.LensIDNumber"],
                          interpreted=True))
-    pm.exposure = _first(f, ["Exif.Photo.ExposureTime"], interpreted=True)
-    pm.aperture = _first(f, ["Exif.Photo.FNumber"], interpreted=True)
-    pm.iso = _first(f, ["Exif.Photo.ISOSpeedRatings", "Exif.Photo.PhotographicSensitivity"])
-    pm.focal_length = _first(f, ["Exif.Photo.FocalLength"], interpreted=True)
+    # Phone DNGs keep these in IFD0 (TIFF/EP, "Exif.Image.*") instead of the EXIF IFD.
+    pm.exposure = format_exposure(
+        _first(f, ["Exif.Photo.ExposureTime", "Exif.Image.ExposureTime"])
+        or _first(x, ["Xmp.exif.ExposureTime"]))
+    pm.aperture = _first(f, ["Exif.Photo.FNumber", "Exif.Image.FNumber"], interpreted=True)
+    pm.iso = _first(f, ["Exif.Photo.ISOSpeedRatings", "Exif.Photo.PhotographicSensitivity",
+                        "Exif.Image.ISOSpeedRatings"])
+    pm.focal_length = _first(f, ["Exif.Photo.FocalLength", "Exif.Image.FocalLength"],
+                             interpreted=True)
     pm.has_gps = f.has("Exif.GPSInfo.GPSLatitude") or x.has("Xmp.exif.GPSLatitude")
 
     # Lightroom / Camera Raw edits. Files exported by Lightroom carry the
@@ -398,7 +431,7 @@ def _seed_from_file(path):
     }
 
 
-def write_photo_meta(path, kind=None, dng_mode="embedded", *, rating=UNSET,
+def write_photo_meta(path, kind=None, dng_mode="auto", *, rating=UNSET,
                      label=UNSET, add_keywords=(), remove_keywords=()):
     """Change rating, label and/or keywords, then return the re-read metadata.
 

@@ -1,7 +1,7 @@
 """Copying and moving photos together with their sidecar (.xmp) files.
 
 Rules:
-* A NEF/DNG takes its "<name>.xmp" sidecar along; any photo takes a
+* A RAW or DNG file takes its "<name>.xmp" sidecar along; any photo takes a
   darktable-style "<name>.<ext>.xmp". A JPG never takes "<name>.xmp", which
   belongs to the raw file of a RAW+JPEG pair.
 * When a photo is renamed to avoid a clash, its sidecars are renamed to match.
@@ -42,7 +42,7 @@ class TransferError(Exception):
 def companion_files(path, kind):
     """Sidecar files that belong to this photo and must travel with it."""
     found = []
-    if kind in ("NEF", "DNG"):
+    if kind in ("RAW", "DNG"):
         base = os.path.splitext(path)[0]
         for ext in SIDECAR_EXTENSIONS:
             if os.path.isfile(base + ext):

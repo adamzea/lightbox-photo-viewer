@@ -31,13 +31,15 @@ Depends: python3 (>= 3.11), python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2
 Recommends: libraw-bin
 Maintainer: Lightbox Photo Viewer <lightbox-photo-viewer@localhost>
 Description: photo viewer with Adobe-compatible ratings, labels and keywords
- Browse folders of JPG, DNG and NEF photos as thumbnails, rate them with
- stars, give them color labels and keywords, filter by that information and
- export resized copies as JPEG, PNG, TIFF or WebP.
+ Browse folders of JPG, DNG and camera RAW photos (NEF, CR2, CR3, ARW, RAF,
+ ORF, RW2 and more) as thumbnails, rate them with stars, give them color
+ labels and keywords, filter by that information and export resized copies
+ as JPEG, PNG, TIFF or WebP.
  .
  Ratings, labels and keywords are stored as XMP data where Adobe Bridge and
- Lightroom Classic read them: inside JPG and DNG files, and in .xmp sidecar
- files next to NEF files. The interface follows the XFCE (GTK 3) theme.
+ Lightroom Classic read them: inside JPG files, inside DNG files or their
+ .xmp files, and in .xmp sidecar files next to RAW files. The interface
+ follows the XFCE (GTK 3) theme.
 EOF
 
 mkdir -p "$SRC/dist"

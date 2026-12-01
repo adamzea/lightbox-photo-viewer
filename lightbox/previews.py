@@ -1,6 +1,7 @@
 """Turning photos into pixbufs: JPG decoding and raw-file embedded previews."""
 
 import io
+import struct
 
 import gi
 
@@ -25,8 +26,56 @@ def choose_preview(sizes, min_side=None):
     return order[-1]
 
 
+_TIFF_TYPE_SIZES = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8}
+
+
+def jpeg_inside_tiff(data):
+    """The JPEG stream of a single-strip, JPEG-compressed TIFF, or None.
+
+    DNG previews (from phones and from Adobe) are JPEG-compressed TIFF strips.
+    exiv2 hands them over wrapped in a small TIFF that libtiff can't decode, but
+    the JPEG inside is a normal, complete JPEG.
+    """
+    if len(data) < 8 or data[:4] not in (b"II*\x00", b"MM\x00*"):
+        return None
+    order = "<" if data[:2] == b"II" else ">"
+    try:
+        (ifd,) = struct.unpack_from(order + "I", data, 4)
+        (count,) = struct.unpack_from(order + "H", data, ifd)
+        tags = {}
+        for i in range(count):
+            entry = ifd + 2 + 12 * i
+            tag, typ, n = struct.unpack_from(order + "HHI", data, entry)
+            where = entry + 8
+            if _TIFF_TYPE_SIZES.get(typ, 1) * n > 4:
+                (where,) = struct.unpack_from(order + "I", data, where)
+            if typ == 3:
+                tags[tag] = struct.unpack_from(order + "%dH" % n, data, where)
+            elif typ == 4:
+                tags[tag] = struct.unpack_from(order + "%dI" % n, data, where)
+            elif typ in (1, 7):
+                tags[tag] = bytes(data[where:where + n])
+    except struct.error:
+        return None
+    if tags.get(259, (0,))[0] not in (6, 7):          # Compression: JPEG
+        return None
+    offsets, counts = tags.get(273), tags.get(279)    # StripOffsets, StripByteCounts
+    if not offsets or not counts or len(offsets) != 1:
+        return None
+    strip = data[offsets[0]:offsets[0] + counts[0]]
+    if strip[:2] != b"\xff\xd8":
+        return None
+    tables = tags.get(347)                            # JPEGTables, stored separately
+    if tables and tables[:2] == b"\xff\xd8" and tables[-2:] == b"\xff\xd9":
+        strip = strip[:2] + tables[2:-2] + strip[2:]
+    return bytes(strip)
+
+
 def raw_preview_image_bytes(path, min_side=None):
-    """(encoded bytes, width, height) of an embedded preview, or None."""
+    """(encoded bytes, width, height) of an embedded preview, or None.
+
+    A JPEG-compressed TIFF preview is returned as plain JPEG bytes.
+    """
     try:
         with exiv.LOCK:
             meta = exiv.Meta(path)
@@ -40,7 +89,7 @@ def raw_preview_image_bytes(path, min_side=None):
         return None
     if not data:
         return None
-    return data, sizes[index][0], sizes[index][1]
+    return jpeg_inside_tiff(data) or data, sizes[index][0], sizes[index][1]
 
 
 def _scaled_size(width, height, max_side):
@@ -115,7 +164,7 @@ def orient_pixbuf(pixbuf, orientation):
 def load_pixbuf(path, kind, max_side=None, orientation=1):
     """A displayable, upright pixbuf of a photo, or None if it can't be read.
 
-    JPG files are decoded directly. DNG and NEF files use the embedded preview
+    JPG files are decoded directly. DNG and RAW files use the embedded preview
     that best fits max_side (the largest one when max_side is None).
     """
     try:

@@ -11,8 +11,8 @@ from ..presets import (ExportPreset, load_export_presets, runnable_options,
                        save_export_presets)
 from .export_form import ExportOptionsForm, options_from_settings, options_to_settings
 from .presets_ui import ExportPresetDialog, PresetManager, confirm_remove, preset_button
-from .widgets import (button, frame, heading, hbox, mnemonic_label, note, scrolled,
-                      show_message, text_label, vbox)
+from .widgets import (button, frame, heading, mnemonic_label, note, scrolled, show_message,
+                      text_label, vbox)
 
 
 class ExportPanel(Gtk.Box):
@@ -48,15 +48,21 @@ class ExportPanel(Gtk.Box):
         self.form = ExportOptionsForm(window, options_from_settings(self.settings))
         content.pack_start(self.form, False, False, 0)
 
-        row = hbox(6)
+        row = Gtk.FlowBox()                  # wraps when the panel is narrow
+        row.set_selection_mode(Gtk.SelectionMode.NONE)
+        row.set_column_spacing(6)
+        row.set_row_spacing(6)
         self.export_button = button("_Export Selected Photos", self.start)
         self.export_button.get_style_context().add_class("suggested-action")
         self.cancel_button = button("Stop Export", self.stop)
         self.cancel_button.set_sensitive(False)
         self.open_button = button("Open Export Folder", self.open_folder)
-        row.pack_start(self.export_button, False, False, 0)
-        row.pack_start(self.cancel_button, False, False, 0)
-        row.pack_start(self.open_button, False, False, 0)
+        for b in (self.export_button, self.cancel_button, self.open_button):
+            child = Gtk.FlowBoxChild()
+            child.set_can_focus(False)
+            child.set_halign(Gtk.Align.START)
+            child.add(b)
+            row.add(child)
         content.pack_start(row, False, False, 0)
         self.progress = Gtk.ProgressBar(show_text=True)
         self.progress.set_text("Not started")
@@ -127,7 +133,7 @@ class ExportPanel(Gtk.Box):
             self._save(presets, new)
 
     def run_preset(self, preset):
-        self.start(runnable_options(preset, self.settings.get("dng_write_mode")), preset.name)
+        self.start(runnable_options(preset, self.settings.get("dng_metadata_mode")), preset.name)
 
     # ----- state
     def _update_sensitivity(self):
@@ -148,7 +154,7 @@ class ExportPanel(Gtk.Box):
         self._update_sensitivity()
 
     def options(self):
-        opts = self.form.get_options(self.settings.get("dng_write_mode"))
+        opts = self.form.get_options(self.settings.get("dng_metadata_mode"))
         return dataclasses.replace(opts, dest_folder=os.path.expanduser(opts.dest_folder))
 
     def save_settings(self):

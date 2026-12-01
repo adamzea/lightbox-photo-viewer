@@ -133,7 +133,7 @@ class ExportOptionsForm(Gtk.Box):
         self.raw_source.append("convert", "A fresh conversion of the raw data (slower)"
                                if find_raw_converter() else
                                "A fresh conversion of the raw data (needs libraw-bin)")
-        box.pack_start(mnemonic_label("Other raw _files (DNG, NEF) use:", self.raw_source),
+        box.pack_start(mnemonic_label("Other DNG and RAW _files use:", self.raw_source),
                        False, False, 0)
         box.pack_start(self.raw_source, False, False, 0)
         self.pack_start(frame("Raw files and Lightroom edits", box), False, False, 0)
@@ -169,7 +169,7 @@ class ExportOptionsForm(Gtk.Box):
         self.include_gps.set_active(o.include_gps)
         self._update_sensitivity()
 
-    def get_options(self, dng_mode="embedded"):
+    def get_options(self, dng_mode="auto"):
         """The form's settings. The folder is kept as typed (it may start with ~)."""
         self.longest.update()  # take a typed number even if Enter wasn't pressed
         return ExportOptions(

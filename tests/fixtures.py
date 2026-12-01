@@ -160,7 +160,7 @@ def make_nef(path, size=(600, 400), orientation=1, embedded_xmp=None):
 
 def make_dng(path, size=(64, 48), adobe_preview=False, orientation=1,
              preview_size=(600, 400), made_at="2024-05-01T12:00:00+00:00",
-             embedded_xmp=None):
+             embedded_xmp=None, preview_in_strip=False, exposure_in_ifd0=False):
     """A small valid DNG: RGB preview in IFD0, 16-bit RGGB CFA raw in SubIFD 1,
     and a JPEG preview in SubIFD 2 (marked as made by Lightroom when
     adobe_preview is set)."""
@@ -200,15 +200,37 @@ def make_dng(path, size=(64, 48), adobe_preview=False, orientation=1,
         (0xC61A, LONG, 0),                       # BlackLevel
         (0xC61D, LONG, 4095),                    # WhiteLevel
     ])
-    preview_ifd = b.ifd([
-        (0x00FE, LONG, 1),
-        (0x0100, LONG, preview_size[0]),
-        (0x0101, LONG, preview_size[1]),
-        (0x0103, SHORT, 6),
-        (0x0201, LONG, jpg_off),
-        (0x0202, LONG, len(jpg)),
-    ])
-    exif = _exif_ifd(b)
+    if preview_in_strip:
+        # The way phones (and Adobe) store DNG previews: a JPEG-compressed
+        # TIFF strip (Compression 7, YCbCr), not a JPEGInterchangeFormat block.
+        preview_ifd = b.ifd([
+            (0x00FE, LONG, 1),
+            (0x0100, LONG, preview_size[0]),
+            (0x0101, LONG, preview_size[1]),
+            (0x0102, SHORT, [8, 8, 8]),
+            (0x0103, SHORT, 7),
+            (0x0106, SHORT, 6),
+            (0x0111, LONG, jpg_off),
+            (0x0115, SHORT, 3),
+            (0x0116, LONG, preview_size[1]),
+            (0x0117, LONG, len(jpg)),
+            (0x011C, SHORT, 1),
+            (0x0212, SHORT, [2, 2]),                 # YCbCrSubSampling
+        ])
+    else:
+        preview_ifd = b.ifd([
+            (0x00FE, LONG, 1),
+            (0x0100, LONG, preview_size[0]),
+            (0x0101, LONG, preview_size[1]),
+            (0x0103, SHORT, 6),
+            (0x0201, LONG, jpg_off),
+            (0x0202, LONG, len(jpg)),
+        ])
+    if exposure_in_ifd0:
+        # Like phone DNGs: exposure details in IFD0 (TIFF/EP), not the EXIF IFD.
+        exif = b.ifd([(0x9003, ASCII, "2024:06:02 08:15:00")])
+    else:
+        exif = _exif_ifd(b)
     entries = [
         (0x00FE, LONG, 1),
         (0x0100, LONG, 32),
@@ -234,6 +256,13 @@ def make_dng(path, size=(64, 48), adobe_preview=False, orientation=1,
         (0xC628, RATIONAL, [(1, 1), (1, 1), (1, 1)]),  # AsShotNeutral
         (0xC65A, SHORT, 21),                     # CalibrationIlluminant1 (D65)
     ]
+    if exposure_in_ifd0:
+        entries += [
+            (0x829A, RATIONAL, [(24999, 1000000)]),   # ExposureTime (about 1/40 s)
+            (0x829D, RATIONAL, [(17, 10)]),           # FNumber
+            (0x8827, SHORT, 261),                     # ISO
+            (0x920A, RATIONAL, [(871, 100)]),         # FocalLength
+        ]
     if adobe_preview:
         entries += [
             (0xC716, ASCII, "Adobe Photoshop Lightroom Classic"),  # PreviewApplicationName

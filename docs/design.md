@@ -185,6 +185,38 @@ Intent: one-click buttons that send the selected photos somewhere. Examples:
 - **Tab layout:** the side panel's tabs move to the left edge, so six word
   labels fit without scroll arrows.
 
+## Changes 2026-11-30 (version 1.1.0)
+
+- **DNG information has a third setting, "auto",** which is the new default. It
+  uses the `name.xmp` next to the DNG when there is one, and the inside of the
+  DNG otherwise. Newer Adobe software writes DNG sidecars, marked
+  `photoshop:SidecarForExtension="DNG"`. A saved 1.0 setting of
+  "sidecar" carries over; anything else becomes "auto".
+- **A JPEG-compressed TIFF preview** (how phones and Adobe store DNG
+  previews) is unwrapped to plain JPEG before decoding. libtiff can't decode
+  exiv2's wrapper.
+- **Exposure details** are also read from IFD0 (TIFF/EP), where phone DNGs
+  keep them.
+- **Layout:**
+  - The side panel's tabs became wrapping page buttons, and panel content
+    wraps, so the panel can be about 250 px wide.
+  - Both side panels collapse to a thin strip with a triangle (outward =
+    collapse, inward = expand).
+  - The View menu also hides the toolbar and the address bar.
+- **Large view:**
+  - The toolbar's View Larger button becomes Back to Thumbnails.
+  - A Zoom drop-down replaces Fit/Actual: Fit to Window, 25%–800%, Zoom
+    In/Out.
+  - The mouse wheel zooms around the pointer, and left-drag pans.
+  - Double-click or Z switches between Fit and 100%.
+  - A size pyramid of cairo surfaces keeps zoom and pan smooth.
+
+- **The NEF file type is now called RAW** and covers camera raw formats by
+  extension (NEF, CR2, CR3, ARW, RAF, ORF, RW2, PEF and others, from Adobe
+  Camera Raw's list). They are handled exactly as NEF was: a sidecar, and the
+  file is never written. Details shows the real format ("RAW (CR3)"). The File
+  type filter lists the raw formats in the folder ("RAW (NEF, CR3)").
+
 ## Left to the builder
 
 The exact widget arrangement, the default thumbnail size (Medium, 192 px) and the

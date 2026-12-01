@@ -4,6 +4,7 @@ import os
 
 from gi.repository import GLib, Gtk
 
+from ..constants import file_type_text
 from .grid import rating_words
 from .widgets import heading, scrolled, text_label, vbox
 
@@ -34,7 +35,7 @@ class DetailsPanel(Gtk.Box):
         rows = [
             ("File name", item.name),
             ("Folder", os.path.dirname(item.path)),
-            ("File type", item.kind),
+            ("File type", file_type_text(item.path, item.kind)),
             ("File size", file_size_text(item.size)),
         ]
         if meta is None:

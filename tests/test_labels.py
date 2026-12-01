@@ -36,6 +36,15 @@ def test_custom_names_fill_blanks_with_color_words():
     assert scheme.filter_key("") == "none"
 
 
+def test_old_dng_setting_moves_to_new_key(tmp_path):
+    import json
+    for old, new in (("sidecar", "sidecar"), ("embedded", "auto")):
+        path = tmp_path / ("s-%s.json" % old)
+        path.write_text(json.dumps({"dng_write_mode": old}))
+        assert Settings(str(path)).get("dng_metadata_mode") == new
+    assert Settings(str(tmp_path / "new.json")).get("dng_metadata_mode") == "auto"
+
+
 def test_settings_round_trip_and_bad_values(tmp_path):
     path = tmp_path / "s.json"
     s = Settings(str(path))

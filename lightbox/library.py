@@ -35,7 +35,7 @@ class PhotoItem:
 
 
 def scan_folder(folder, recursive=False, show_hidden=False, max_depth=20):
-    """All JPG, DNG and NEF photos in a folder, sorted by name."""
+    """All JPG, DNG and RAW photos in a folder, sorted by name."""
     items = []
 
     def walk(directory, relative, depth):

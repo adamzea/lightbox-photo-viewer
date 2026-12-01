@@ -87,7 +87,7 @@ def test_jpg_orientation_uses_exif(tmp_path):
 def test_nef_write_creates_sidecar_and_never_touches_nef(tmp_path):
     p = make_nef(str(tmp_path / "DSC_0001.NEF"))
     before = sha(p)
-    meta = write_photo_meta(p, "NEF", rating=4, label="Green", add_keywords=["trip"])
+    meta = write_photo_meta(p, "RAW", rating=4, label="Green", add_keywords=["trip"])
     assert sha(p) == before
     side = str(tmp_path / "DSC_0001.xmp")
     assert os.path.isfile(side)
@@ -102,23 +102,23 @@ def test_nef_uses_existing_uppercase_sidecar(tmp_path):
     p = make_nef(str(tmp_path / "DSC_0002.NEF"))
     upper = write_sidecar(str(tmp_path / "DSC_0002.XMP"), 'xmp:Rating="2"')
     assert sidecar_path_for(p) == upper
-    assert read_photo_meta(p, "NEF").rating == 2
-    write_photo_meta(p, "NEF", rating=5)
+    assert read_photo_meta(p, "RAW").rating == 2
+    write_photo_meta(p, "RAW", rating=5)
     assert not os.path.exists(str(tmp_path / "DSC_0002.xmp")) or os.path.samefile(
         str(tmp_path / "DSC_0002.xmp"), upper)
-    assert read_photo_meta(p, "NEF").rating == 5
+    assert read_photo_meta(p, "RAW").rating == 5
 
 
 def test_nef_in_camera_rating_seeds_new_sidecar(tmp_path):
     p = make_nef(str(tmp_path / "DSC_0003.NEF"), embedded_xmp='xmp:Rating="2"')
-    assert read_photo_meta(p, "NEF").rating == 2
-    meta = write_photo_meta(p, "NEF", label="Red")
+    assert read_photo_meta(p, "RAW").rating == 2
+    meta = write_photo_meta(p, "RAW", label="Red")
     assert (meta.rating, meta.label) == (2, "Red")
 
 
 def test_nef_details(tmp_path):
     p = make_nef(str(tmp_path / "DSC_0004.NEF"), orientation=8)
-    meta = read_photo_meta(p, "NEF")
+    meta = read_photo_meta(p, "RAW")
     assert meta.error == ""
     assert meta.camera == "NIKON Z 6_2"
     assert meta.lens == "NIKKOR Z 50mm f/1.8 S"
@@ -143,7 +143,7 @@ def test_sidecar_develop_settings_are_preserved(tmp_path):
         body)
     before = xmp_values(side, "Xmp.crs.")
     assert before["Xmp.crs.Exposure2012"] == "+0.65"
-    meta = write_photo_meta(p, "NEF", rating=3)
+    meta = write_photo_meta(p, "RAW", rating=3)
     after = xmp_values(side, "Xmp.crs.")
     assert after == before
     assert meta.keywords == ["keep"]
@@ -194,6 +194,48 @@ def test_dng_sidecar_mode(tmp_path):
     assert read_photo_meta(p, "DNG", "embedded").rating == 0
 
 
+def test_dng_automatic_mode_follows_existing_sidecar(tmp_path):
+    # Like phone DNGs whose .xmp files were written by Adobe software.
+    p = make_dng(str(tmp_path / "IMG_1.dng"), embedded_xmp='xmp:Rating="1"')
+    side = write_sidecar(str(tmp_path / "IMG_1.xmp"),
+                         'xmp:Rating="4" xmp:Label="Red" tiff:Orientation="6"')
+    before = sha(p)
+    meta = read_photo_meta(p, "DNG")                    # default: automatic
+    assert (meta.rating, meta.label, meta.orientation) == (4, "Red", 6)
+    assert meta.storage == "Separate file: IMG_1.xmp"
+    meta = write_photo_meta(p, "DNG", rating=2, add_keywords=["cake"])
+    assert sha(p) == before                             # the DNG is untouched
+    assert xmp_values(side, "Xmp.xmp.")["Xmp.xmp.Rating"] == "2"
+    assert (meta.rating, meta.keywords) == (2, ["cake"])
+    assert read_photo_meta(p, "DNG", "embedded").rating == 1
+
+
+def test_dng_automatic_mode_without_sidecar_writes_inside(tmp_path):
+    p = make_dng(str(tmp_path / "IMG_2.dng"))
+    meta = write_photo_meta(p, "DNG", "auto", rating=5)
+    assert meta.rating == 5
+    assert meta.storage == "Inside the DNG file"
+    assert not os.path.exists(str(tmp_path / "IMG_2.xmp"))
+
+
+def test_dng_exposure_details_in_ifd0(tmp_path):
+    p = make_dng(str(tmp_path / "phone.dng"), exposure_in_ifd0=True)
+    meta = read_photo_meta(p, "DNG")
+    assert meta.exposure == "1/40 s"
+    assert meta.aperture == "F1.7"
+    assert meta.iso == "261"
+    assert meta.focal_length == "8.7 mm"
+
+
+def test_exposure_formatting():
+    from lightbox.metadata import format_exposure
+    assert format_exposure("24999/1000000") == "1/40 s"
+    assert format_exposure("1/250") == "1/250 s"
+    assert format_exposure("2/1") == "2 s"
+    assert format_exposure("13/10") == "1.3 s"
+    assert format_exposure("nonsense") == ""
+
+
 def test_dng_without_adobe_preview(tmp_path):
     p = make_dng(str(tmp_path / "z.dng"))
     meta = read_photo_meta(p, "DNG")
@@ -226,7 +268,7 @@ def test_read_only_file_is_left_alone(tmp_path):
     os.chmod(folder, 0o555)
     try:
         with pytest.raises(MetadataWriteError):
-            write_photo_meta(nef, "NEF", rating=3)
+            write_photo_meta(nef, "RAW", rating=3)
         assert not os.path.exists(str(folder / "b.xmp"))
     finally:
         os.chmod(folder, 0o755)
@@ -238,7 +280,7 @@ def test_damaged_files_report_errors(tmp_path):
     empty.write_bytes(b"")
     junk = tmp_path / "junk.NEF"
     junk.write_bytes(b"not a photo at all" * 10)
-    for path, kind in ((str(empty), "JPG"), (str(junk), "NEF")):
+    for path, kind in ((str(empty), "JPG"), (str(junk), "RAW")):
         meta = read_photo_meta(path, kind)
         assert meta.error
         assert meta.rating == 0

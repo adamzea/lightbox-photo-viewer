@@ -5,21 +5,21 @@ from collections import Counter
 from gi.repository import Gtk
 
 from ..filters import split_keywords
-from .widgets import button, heading, hbox, mnemonic_label, note, text_label
+from .widgets import button, heading, hbox, mnemonic_label, note, scrolled, text_label, vbox
 
 COL_ACTIVE, COL_INCONSISTENT, COL_WORD, COL_SELECTED, COL_FOLDER = range(5)
 
 
 class KeywordsPanel(Gtk.Box):
     def __init__(self, window):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.window = window
         self.items = []
         self.folder_counts = Counter()
-        self.set_border_width(12)
-        self.pack_start(heading("Keywords"), False, False, 0)
+        content = vbox(8, margin=12)
+        content.pack_start(heading("Keywords"), False, False, 0)
         self.applies = text_label()
-        self.pack_start(self.applies, False, False, 0)
+        content.pack_start(self.applies, False, False, 0)
 
         self.entry = Gtk.Entry()
         self.entry.set_placeholder_text("for example: beach, family, 2024 trip")
@@ -31,16 +31,16 @@ class KeywordsPanel(Gtk.Box):
         completion.set_match_func(self._match, None)
         completion.connect("match-selected", self._on_match_selected)
         self.entry.set_completion(completion)
-        self.pack_start(mnemonic_label("_Add keywords (separate several with commas):",
+        content.pack_start(mnemonic_label("_Add keywords (separate several with commas):",
                                        self.entry), False, False, 0)
         row = hbox(6)
         row.pack_start(self.entry, True, True, 0)
         self.add_button = button("Add to Selected _Photos", self.add_typed)
         row.pack_start(self.add_button, False, False, 0)
-        self.pack_start(row, False, False, 0)
+        content.pack_start(row, False, False, 0)
 
-        self.pack_start(heading("Keywords used in this folder"), False, False, 4)
-        self.pack_start(note("Tick a keyword to add it to every selected photo. Untick it "
+        content.pack_start(heading("Keywords used in this folder"), False, False, 4)
+        content.pack_start(note("Tick a keyword to add it to every selected photo. Untick it "
                              "to remove it from them. A dash in the box means only some "
                              "of the selected photos have it."), False, False, 0)
         self.store = Gtk.ListStore(bool, bool, str, str, int)
@@ -65,13 +65,15 @@ class KeywordsPanel(Gtk.Box):
         sw = Gtk.ScrolledWindow()
         sw.set_shadow_type(Gtk.ShadowType.IN)
         sw.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        sw.set_min_content_height(200)
         sw.add(self.view)
-        self.pack_start(sw, True, True, 0)
+        content.pack_start(sw, True, True, 0)
         buttons = hbox(6)
         self.remove_button = button("_Remove Highlighted from Selected Photos",
                                     self.remove_highlighted)
         buttons.pack_start(self.remove_button, False, False, 0)
-        self.pack_start(buttons, False, False, 0)
+        content.pack_start(buttons, False, False, 0)
+        self.pack_start(scrolled(content), True, True, 0)
         self.set_selection([])
 
     # ----- data

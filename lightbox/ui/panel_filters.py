@@ -2,7 +2,7 @@
 
 from gi.repository import GLib, Gtk
 
-from ..constants import KINDS
+from ..constants import KIND_DESCRIPTIONS, KINDS, extension_of
 from ..filters import RATING_MODES, FilterCriteria, parse_date, split_keywords
 from ..labels import COLOR_HEX, COLOR_WORDS, COLORS
 from .widgets import (Swatch, button, frame, heading, hbox, mnemonic_label, note, scrolled,
@@ -70,6 +70,7 @@ class FiltersPanel(Gtk.Box):
         self.kind_checks = {}
         for kind in KINDS:
             check = Gtk.CheckButton.new_with_label(kind)
+            check.set_tooltip_text(KIND_DESCRIPTIONS[kind])
             check.set_active(True)
             self.kind_checks[kind] = check
             box.pack_start(check, False, False, 0)
@@ -161,6 +162,9 @@ class FiltersPanel(Gtk.Box):
         self._set_lists(self.camera, "Any camera", cameras)
         self._set_lists(self.lens, "Any lens", lenses)
         self._quiet = False
+        # Show which raw formats this folder has, e.g. "RAW (NEF, CR3)".
+        raw = sorted({extension_of(i.path) for i in items if i.kind == "RAW"})
+        self.kind_checks["RAW"].set_label("RAW (%s)" % ", ".join(raw) if raw else "RAW")
         # A camera or lens that is no longer in the folder falls back to "Any".
         current = self.criteria()
         if current != self.window.criteria:

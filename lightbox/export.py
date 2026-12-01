@@ -63,7 +63,7 @@ class ExportOptions:
     apply_crop: bool = True
     include_info: bool = True
     include_gps: bool = False
-    dng_mode: str = "embedded"
+    dng_mode: str = "auto"
 
 
 @dataclass
@@ -183,7 +183,7 @@ def _camera_preview(path, kind):
     if not found:
         return None, None
     data, width, height = found
-    what = "the camera's built-in JPEG" if kind == "NEF" else "the preview stored in the DNG"
+    what = "the camera's built-in JPEG" if kind == "RAW" else "the preview stored in the DNG"
     return _open_bytes(data), "Used %s (%d × %d pixels)." % (what, width, height)
 
 

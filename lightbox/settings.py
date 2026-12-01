@@ -11,7 +11,9 @@ DEFAULTS = {
     # Labels and saving
     "label_set": "lightroom",
     "custom_label_names": ["Red", "Yellow", "Green", "Blue", "Purple"],
-    "dng_write_mode": "embedded",   # "embedded" (Adobe behavior) or "sidecar"
+    # "auto": a DNG's .xmp file when it has one, else inside the DNG;
+    # "embedded": always inside; "sidecar": always a .xmp file
+    "dng_metadata_mode": "auto",
     # Browsing
     "show_hidden_folders": False,
     "last_folder": "",
@@ -23,6 +25,8 @@ DEFAULTS = {
     # Window
     "show_folders_panel": True,
     "show_side_panel": True,
+    "show_toolbar": True,
+    "show_addressbar": True,
     "window_width": 1280,
     "window_height": 820,
     "window_maximized": False,
@@ -90,6 +94,12 @@ class Settings:
         for key, default in DEFAULTS.items():
             if key in stored and _compatible(default, stored[key]):
                 self._data[key] = stored[key]
+        # Version 1.0 had "dng_write_mode" ("embedded" or "sidecar"). "embedded"
+        # was simply the default then, so it becomes the new default, "auto".
+        if "dng_metadata_mode" not in stored and stored.get("dng_write_mode") == "sidecar":
+            self._data["dng_metadata_mode"] = "sidecar"
+        if self._data["dng_metadata_mode"] not in ("auto", "embedded", "sidecar"):
+            self._data["dng_metadata_mode"] = "auto"
 
     def get(self, key):
         return self._data.get(key, DEFAULTS.get(key))

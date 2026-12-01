@@ -81,20 +81,28 @@ class PreferencesDialog(Gtk.Dialog):
         # ---- Saving
         page = vbox(10, margin=12)
         box = vbox(6)
-        self.dng_embedded = Gtk.RadioButton.new_with_mnemonic(
-            None, "Inside the DNG file (_recommended: Bridge and Lightroom read it there)")
+        self.dng_auto = Gtk.RadioButton.new_with_mnemonic(
+            None, "_Automatic (recommended): in the DNG's .xmp file when it has one, "
+                  "otherwise inside the DNG")
+        self.dng_embedded = Gtk.RadioButton.new_with_mnemonic_from_widget(
+            self.dng_auto, "Always _inside the DNG file")
         self.dng_sidecar = Gtk.RadioButton.new_with_mnemonic_from_widget(
-            self.dng_embedded, "In a _separate .xmp file (Adobe programs ignore it for DNGs)")
-        (self.dng_sidecar if s.get("dng_write_mode") == "sidecar"
-         else self.dng_embedded).set_active(True)
-        box.pack_start(Gtk.Label(label="Save DNG ratings, labels and keywords:", xalign=0),
-                       False, False, 0)
-        box.pack_start(self.dng_embedded, False, False, 0)
-        box.pack_start(self.dng_sidecar, False, False, 0)
-        box.pack_start(note("JPG files always keep this information inside the file. NEF "
-                            "files always use a separate .xmp file with the same name, "
-                            "exactly like Adobe programs; the NEF itself is never "
-                            "changed."), False, False, 0)
+            self.dng_auto, "Always in a _separate .xmp file")
+        self.dng_modes = {"auto": self.dng_auto, "embedded": self.dng_embedded,
+                          "sidecar": self.dng_sidecar}
+        self.dng_modes.get(s.get("dng_metadata_mode"), self.dng_auto).set_active(True)
+        box.pack_start(Gtk.Label(label="Read and save DNG ratings, labels and keywords:",
+                                 xalign=0), False, False, 0)
+        for radio in self.dng_modes.values():
+            radio.get_child().set_line_wrap(True)
+            box.pack_start(radio, False, False, 0)
+        box.pack_start(note("Adobe software keeps DNG information either inside the DNG or, "
+                            "in newer versions, in a .xmp file with the same name. "
+                            "Automatic follows whichever your files use."), False, False, 0)
+        box.pack_start(note("JPG files always keep this information inside the file. RAW "
+                            "files (NEF, CR2, CR3, ARW and other camera raw formats) always "
+                            "use a separate .xmp file with the same name, exactly like Adobe "
+                            "programs; the raw file itself is never changed."), False, False, 0)
         page.pack_start(frame("Where information is saved", box), False, False, 0)
         box = vbox(6)
         self.shared_cache = Gtk.CheckButton.new_with_mnemonic(
@@ -110,7 +118,8 @@ class PreferencesDialog(Gtk.Dialog):
         self.theme.connect("changed", self._theme_changed)
         self.dark.connect("toggled", self._theme_changed)
         self.label_set.connect("changed", lambda *_: self._save_labels())
-        self.dng_embedded.connect("toggled", self._other_changed)
+        for radio in self.dng_modes.values():
+            radio.connect("toggled", self._other_changed)
         self.shared_cache.connect("toggled", self._other_changed)
         self.hidden.connect("toggled", self._other_changed)
         self._update_custom()
@@ -134,10 +143,10 @@ class PreferencesDialog(Gtk.Dialog):
 
     def _other_changed(self, *args):
         changed = set()
-        mode = "sidecar" if self.dng_sidecar.get_active() else "embedded"
-        if mode != self.settings.get("dng_write_mode"):
-            self.settings.set("dng_write_mode", mode)
-            changed.add("dng_write_mode")
+        mode = next(key for key, radio in self.dng_modes.items() if radio.get_active())
+        if mode != self.settings.get("dng_metadata_mode"):
+            self.settings.set("dng_metadata_mode", mode)
+            changed.add("dng_metadata_mode")
         if self.shared_cache.get_active() != self.settings.get("shared_thumbnail_cache"):
             self.settings.set("shared_thumbnail_cache", self.shared_cache.get_active())
             changed.add("shared_thumbnail_cache")
