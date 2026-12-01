@@ -10,3 +10,8 @@ Categories=Graphics;Photography;Viewer;GTK;
 MimeType=image/jpeg;image/x-adobe-dng;image/x-nikon-nef;image/x-nikon-nrw;image/x-canon-cr2;image/x-canon-cr3;image/x-canon-crw;image/x-sony-arw;image/x-sony-sr2;image/x-sony-srf;image/x-fuji-raf;image/x-olympus-orf;image/x-panasonic-rw2;image/x-pentax-pef;image/x-samsung-srw;image/x-minolta-mrw;image/x-sigma-x3f;
 Keywords=photo;raw;rating;label;keyword;xmp;lightroom;bridge;export;
 StartupNotify=true
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=lightbox-photo-viewer

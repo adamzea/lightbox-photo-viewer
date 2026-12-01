@@ -6,4 +6,4 @@ and Lightroom Classic read them, so the two can be used side by side.
 
 APP_NAME = "Lightbox Photo Viewer"
 APP_ID = "lightbox.PhotoViewer"
-VERSION = "1.1.0"
+VERSION = "1.2.0"

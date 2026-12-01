@@ -56,7 +56,9 @@ SHORTCUTS = [
     ("Ctrl+Z", "Undo the last move"),
     ("Ctrl+E", "Go to the Export tab"),
     ("F11", "Full screen on or off"),
-    ("Ctrl+Q", "Quit"),
+    ("Ctrl+N", "Open another window"),
+    ("Ctrl+W", "Close this window"),
+    ("Ctrl+Q", "Quit (close all windows)"),
 ]
 
 
@@ -209,6 +211,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return mi
 
         m = menu("_File")
+        item(m, "_New Window", self.new_window, "<Control>n")
         item(m, "_Open Folder…", self.choose_folder, "<Control>o")
         item(m, "_Up One Folder", self.go_up, "<Alt>Up")
         item(m, "_Refresh Folder", self.refresh, "F5")
@@ -217,7 +220,8 @@ class MainWindow(Gtk.ApplicationWindow):
              "<Control>e")
         self.export_preset_menu = submenu(m, "Export With _Preset")
         m.append(Gtk.SeparatorMenuItem())
-        item(m, "_Quit", self.close, "<Control>q")
+        item(m, "_Close Window", self.close, "<Control>w")
+        item(m, "_Quit (Close All Windows)", self.quit_all, "<Control>q")
 
         m = menu("_Edit")
         item(m, "Select _All", self.select_all, shown="<Control>a")
@@ -843,7 +847,27 @@ class MainWindow(Gtk.ApplicationWindow):
         return False
 
     # ================================================================ presets, copy, move
+    def _all_windows(self):
+        app = self.get_application()
+        windows = app.main_windows() if app is not None and hasattr(app, "main_windows") else []
+        return windows or [self]
+
+    def new_window(self):
+        """Open another window, starting at this window's folder."""
+        app = self.get_application()
+        if app is not None and hasattr(app, "new_window"):
+            app.new_window(self.folder)
+
+    def quit_all(self):
+        for window in self._all_windows():
+            window.close()
+
     def presets_changed(self):
+        # Presets are shared, so every open window gets the new buttons and menus.
+        for window in self._all_windows():
+            window.refresh_presets()
+
+    def refresh_presets(self):
         self._rebuild_preset_menus()
         if hasattr(self, "transfer_panel"):
             self.transfer_panel.refresh_presets()
@@ -1151,6 +1175,11 @@ class MainWindow(Gtk.ApplicationWindow):
         PreferencesDialog(self, self.on_preferences_changed)
 
     def on_preferences_changed(self, changed):
+        # Preferences are shared, so every open window follows them.
+        for window in self._all_windows():
+            window.apply_preferences(changed)
+
+    def apply_preferences(self, changed):
         if "labels" in changed:
             self.scheme = self._make_scheme()
             self.grid.scheme = self.scheme

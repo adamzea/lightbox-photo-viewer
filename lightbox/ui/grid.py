@@ -31,26 +31,31 @@ def stars(rating):
     return "★" * rating + "☆" * (5 - rating)
 
 
+def rating_markup(rating):
+    """Stars and words, e.g. "★★★☆☆  3 stars" (Pango markup)."""
+    if rating > 0:
+        return "%s  %s" % (stars(rating), rating_words(rating))
+    if rating == -1:
+        return "<b>Rejected</b>"
+    return "<span alpha='60%'>No rating</span>"
+
+
+def label_markup(label, scheme):
+    """The label as a chip in its color with its name (Pango markup)."""
+    color = scheme.color_of(label)
+    if not color:
+        return "<span alpha='60%'>No label</span>"
+    bg, fg = COLOR_HEX[color]
+    return "<span background='%s' foreground='%s'> %s </span>" % (
+        bg, fg, GLib.markup_escape_text(scheme.describe(label)))
+
+
 def item_markup(item, scheme):
-    esc = GLib.markup_escape_text
-    name = "<b>%s</b>" % esc(item.name)
+    name = "<b>%s</b>" % GLib.markup_escape_text(item.name)
     meta = item.meta
     if meta is None:
         return "%s\n<span alpha='60%%'>Reading information…</span>\n " % name
-    if meta.rating > 0:
-        rating = "%s  %s" % (stars(meta.rating), rating_words(meta.rating))
-    elif meta.rating == -1:
-        rating = "<b>Rejected</b>"
-    else:
-        rating = "<span alpha='60%'>No rating</span>"
-    color = scheme.color_of(meta.label)
-    if color:
-        bg, fg = COLOR_HEX[color]
-        label = "<span background='%s' foreground='%s'> %s </span>" % (
-            bg, fg, esc(scheme.describe(meta.label)))
-    else:
-        label = "<span alpha='60%'>No label</span>"
-    return "%s\n%s\n%s" % (name, rating, label)
+    return "%s\n%s\n%s" % (name, rating_markup(meta.rating), label_markup(meta.label, scheme))
 
 
 def item_tooltip(item, scheme):

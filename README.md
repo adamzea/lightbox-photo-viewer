@@ -34,7 +34,7 @@ Other options:
 |---|---|
 | `sh install.sh --system` | Installs for every user, under `/usr/local` |
 | `sh install.sh --no-deps` | Skips installing Debian packages |
-| `sh packaging/build-deb.sh` | Builds `dist/lightbox-photo-viewer_1.1.0_all.deb`, which you install with `sudo apt install ./dist/lightbox-photo-viewer_1.1.0_all.deb` |
+| `sh packaging/build-deb.sh` | Builds `dist/lightbox-photo-viewer_1.2.0_all.deb`, which you install with `sudo apt install ./dist/lightbox-photo-viewer_1.2.0_all.deb` |
 | `python3 -m lightbox` | Runs it straight from this folder, without installing |
 | `sh uninstall.sh` | Removes it. Add `--purge` to also remove its settings. Your photos and `.xmp` files are never touched. |
 
@@ -56,10 +56,17 @@ lightbox-photo-viewer ~/Pictures/2024-06-Trip
 * **Thumbnails** (middle): each photo shows its filename, its rating as stars *and*
   words ("3 stars", "Rejected", "No rating"), and its label as a colored chip with the
   label's name.
+* **More than one window**: **File > New Window** (Ctrl+N) opens another window, so you
+  can browse a different folder side by side. Starting Lightbox again from the menu, or
+  with the taskbar's "Launch new instance", also opens another window. Presets and
+  Preferences are shared by all windows.
 * **Large view**: double-click a photo, or press Enter or **View Larger**, to see it
   large.
   * The **View Larger** button becomes **Back to Thumbnails**.
-  * **Previous Photo** and **Next Photo** step through the photos.
+  * The top line shows the photo's name, its rating as stars, its colored label and
+    its size, the same way as under the thumbnails.
+  * **Previous** (bottom left) and **Next** (bottom right) step through the photos,
+    with the **Zoom** control between them.
   * The **Zoom** drop-down offers Fit to Window and 25% to 800%.
   * The mouse wheel zooms in and out around the pointer.
   * Dragging with the left button moves around a zoomed photo.
@@ -107,6 +114,7 @@ Shortcuts**.
 | Ctrl+Z | Undo the last move |
 | Ctrl+K / Ctrl+E | Go to Keywords / Export |
 | F5, Alt+Up, Ctrl+O, F11 | Refresh, up one folder, open a folder, full screen |
+| Ctrl+N, Ctrl+W, Ctrl+Q | New window, close this window, quit (close all windows) |
 
 Number keys never interfere with typing in text boxes.
 

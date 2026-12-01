@@ -217,6 +217,21 @@ Intent: one-click buttons that send the selected photos somewhere. Examples:
   file is never written. Details shows the real format ("RAW (CR3)"). The File
   type filter lists the raw formats in the folder ("RAW (NEF, CR3)").
 
+## Changes 2026-12-01 (version 1.2.0)
+
+- **Several windows:** the app stays a single GtkApplication process, but every
+  launch now opens a new MainWindow (do_activate / do_open). That includes the
+  taskbar's "Launch new instance", which re-runs the menu entry's Exec. There
+  is also File > New Window (Ctrl+N), and the menu entry has a "new-window"
+  action. Close Window is Ctrl+W, and Quit (Ctrl+Q) closes all windows.
+  Preset and preference changes are broadcast to every window.
+- **Large view layout:** the top line shows the photo number, the name, the
+  rating as stars plus words, the label as a colored chip (the same markup as
+  the thumbnails, shared through `grid.rating_markup` and
+  `grid.label_markup`) and the pixel size, and it wraps when narrow. The
+  bottom bar has Previous (left), the Zoom drop-down (center) and Next
+  (right).
+
 ## Left to the builder
 
 The exact widget arrangement, the default thumbnail size (Medium, 192 px) and the

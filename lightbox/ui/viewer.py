@@ -1,5 +1,8 @@
-"""The large view of one photo: Previous/Next buttons, a Zoom drop-down,
-mouse-wheel zoom, and left-click drag to pan."""
+"""The large view of one photo.
+
+The photo's details (rating stars, colored label) are at the top. Previous,
+the Zoom drop-down and Next are at the bottom. The mouse wheel zooms, and a
+left-click drag pans."""
 
 import threading
 
@@ -7,7 +10,7 @@ import cairo
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 from ..previews import load_pixbuf
-from .grid import rating_words
+from .grid import label_markup, rating_markup
 from .widgets import button, set_margins
 
 ZOOM_LEVELS = (0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 8.0)
@@ -33,30 +36,25 @@ class PhotoViewer(Gtk.Box):
         self.center = (0.0, 0.0)      # photo point shown at the middle of the view
         self._drag = None
 
-        bar = Gtk.FlowBox()  # wraps onto two lines in a narrow window
-        bar.set_selection_mode(Gtk.SelectionMode.NONE)
-        bar.set_max_children_per_line(10)
-        bar.set_column_spacing(6)
-        bar.set_row_spacing(6)
-        set_margins(bar, 6)
-        self.prev_button = button("_Previous Photo", on_previous,
-                                  "Show the previous photo (Left arrow)")
-        self.next_button = button("_Next Photo", on_next, "Show the next photo (Right arrow)")
-        self.zoom_button = self._build_zoom_button()
-        for widget in (self.prev_button, self.next_button, self.zoom_button):
-            child = Gtk.FlowBoxChild()
-            child.set_can_focus(False)
-            child.set_halign(Gtk.Align.START)
-            child.add(widget)
-            bar.add(child)
-        self.pack_start(bar, False, False, 0)
+        # Top: which photo this is, its rating as stars and its colored label,
+        # shown the same way as under the thumbnails.
         self.info = Gtk.Label(xalign=0)
-        self.info.set_ellipsize(Pango.EllipsizeMode.END)
-        self.info.set_margin_start(10)
-        self.info.set_margin_end(10)
-        self.info.set_margin_bottom(6)
+        self.info.set_line_wrap(True)            # a narrow view wraps instead of cutting off
+        self.info.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        set_margins(self.info, 8)
         self.pack_start(self.info, False, False, 0)
         self.pack_start(Gtk.Separator(), False, False, 0)
+
+        # Bottom: Previous in the left corner, Zoom in the middle, Next in the right corner.
+        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        set_margins(bar, 6)
+        self.prev_button = button("_Previous", on_previous, "Show the previous photo (Left arrow)")
+        self.next_button = button("_Next", on_next, "Show the next photo (Right arrow)")
+        self.zoom_button = self._build_zoom_button()
+        bar.pack_start(self.prev_button, False, False, 0)
+        bar.set_center_widget(self.zoom_button)
+        bar.pack_end(self.next_button, False, False, 0)
+        self.bottom_bar = bar
 
         self.area = Gtk.DrawingArea()
         self.area.set_can_focus(True)
@@ -79,6 +77,8 @@ class PhotoViewer(Gtk.Box):
         self.message.set_no_show_all(True)
         overlay.add_overlay(self.message)
         self.pack_start(overlay, True, True, 0)
+        self.pack_start(Gtk.Separator(), False, False, 0)
+        self.pack_start(self.bottom_bar, False, False, 0)
 
     # ----- the Zoom drop-down
     def _build_zoom_button(self):
@@ -174,14 +174,15 @@ class PhotoViewer(Gtk.Box):
         if item is None:
             self.info.set_text("")
             return
+        esc = GLib.markup_escape_text
         index, total = self._position
-        parts = ["Photo %d of %d" % (index + 1, total), item.name]
+        parts = ["Photo %d of %d" % (index + 1, total), "<b>%s</b>" % esc(item.name)]
         if item.meta:
-            parts.append(rating_words(item.meta.rating))
-            parts.append(self.scheme.describe(item.meta.label))
+            parts.append(rating_markup(item.meta.rating))
+            parts.append(label_markup(item.meta.label, self.scheme))
         if self.image_size:
             parts.append("%d × %d pixels" % self.image_size)
-        self.info.set_text("   ·   ".join(parts))
+        self.info.set_markup("   ·   ".join(parts))
 
     def _show_message(self, text):
         self.message.set_text(text)
