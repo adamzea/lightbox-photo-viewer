@@ -232,6 +232,32 @@ Intent: one-click buttons that send the selected photos somewhere. Examples:
   bottom bar has Previous (left), the Zoom drop-down (center) and Next
   (right).
 
+## Taskbar "Launch New Instance" (fix after 1.2.0)
+
+- **The cause:** xfce4-panel's tasklist plugin (checked in 4.20.4: the
+  `/proc/%d/exe` string plus `g_spawn_command_line_async` and
+  `xfw_application_instance_get_pid`) runs `/proc/<window PID>/exe` with no
+  arguments. For Lightbox that was `/usr/bin/python3.13`, which exits at once.
+- **The fix:** `lightbox/runtime.py` puts a private interpreter in the user's
+  cache folder, laid out like an installation:
+  - `bin/lightbox-photo-viewer`, a copy of python;
+  - `lib/pythonX.Y`, a symlink to the stdlib;
+  - a site folder holding a `.pth` that adds the system site folders and the
+    app's base folder, and imports a hook.
+- **Why not a venv:** a venv isn't recognized when the interpreter is started
+  as `/proc/N/exe`. A prefix layout is, because Python finds its prefix from
+  the resolved executable.
+- **The hook:** when the copy is started with no arguments
+  (`len(sys.orig_argv) == 1`), the hook execs `copy -P -m lightbox`. `-P`
+  keeps the folder the taskbar runs in off `sys.path`.
+- **Startup:** `__main__.run` execs onto the copy, rebuilt when the marker no
+  longer matches the interpreter or the app's location. It falls back to the
+  system Python on any failure.
+- **Window class:** `GLib.set_prgname("lightbox-photo-viewer")` keeps WM_CLASS
+  stable.
+- **Verified:** with the real panel, its right-click "Launch New Instance"
+  opens a new window.
+
 ## Left to the builder
 
 The exact widget arrangement, the default thumbnail size (Medium, 192 px) and the

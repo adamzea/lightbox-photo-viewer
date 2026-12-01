@@ -34,7 +34,7 @@ Other options:
 |---|---|
 | `sh install.sh --system` | Installs for every user, under `/usr/local` |
 | `sh install.sh --no-deps` | Skips installing Debian packages |
-| `sh packaging/build-deb.sh` | Builds `dist/lightbox-photo-viewer_1.2.0_all.deb`, which you install with `sudo apt install ./dist/lightbox-photo-viewer_1.2.0_all.deb` |
+| `sh packaging/build-deb.sh` | Builds `dist/lightbox-photo-viewer_1.2.1_all.deb`, which you install with `sudo apt install ./dist/lightbox-photo-viewer_1.2.1_all.deb` |
 | `python3 -m lightbox` | Runs it straight from this folder, without installing |
 | `sh uninstall.sh` | Removes it. Add `--purge` to also remove its settings. Your photos and `.xmp` files are never touched. |
 
@@ -58,8 +58,8 @@ lightbox-photo-viewer ~/Pictures/2024-06-Trip
   label's name.
 * **More than one window**: **File > New Window** (Ctrl+N) opens another window, so you
   can browse a different folder side by side. Starting Lightbox again from the menu, or
-  with the taskbar's "Launch new instance", also opens another window. Presets and
-  Preferences are shared by all windows.
+  with the taskbar's "Launch New Instance" (right-click its taskbar button), also opens
+  another window. Presets and Preferences are shared by all windows.
 * **Large view**: double-click a photo, or press Enter or **View Larger**, to see it
   large.
   * The **View Larger** button becomes **Back to Thumbnails**.
@@ -281,6 +281,25 @@ It covers:
 * the background loader
 
 The tests make their own sample photos.
+
+## Lightbox's own copy of Python
+
+XFCE's taskbar starts "Launch New Instance" by running the program file of the window's
+process, without its command line. For most Python apps that's the bare Python
+interpreter, which starts and quits, so nothing happens.
+
+To make this work, Lightbox runs on its own copy of the system's Python:
+
+* **Where it lives:** in `~/.cache/lightbox-photo-viewer`, about 7 MB, made on first
+  start. It shows up as `lightbox-photo-viewer` in process lists.
+* **What it does differently:** when that copy is started with no arguments, as the
+  taskbar does, it starts Lightbox. Lightbox then opens a new window. Other Python
+  programs aren't affected.
+* **Upkeep:** the copy is made again automatically after Python is updated or Lightbox
+  is moved. Deleting it is harmless; `sh uninstall.sh --purge` removes it.
+* **Fallback:** if the copy can't be made or run, Lightbox runs normally on the system
+  Python. Only the taskbar's "Launch New Instance" stops working.
+* **Turning it off:** set `LIGHTBOX_NO_RUNTIME=1` to run without the copy.
 
 ## Known limits
 
