@@ -4,20 +4,24 @@ from gi.repository import Gtk
 
 from ..labels import COLOR_HEX, COLOR_WORDS, COLORS, LABEL_SET_ORDER, LABEL_SETS
 from . import theme
+from .openwith_ui import OpenWithPage
 from .widgets import Swatch, frame, mnemonic_label, note, vbox
 
 
 class PreferencesDialog(Gtk.Dialog):
-    def __init__(self, window, on_changed):
+    PAGES = ("appearance", "labels", "saving", "open_with")
+
+    def __init__(self, window, on_changed, start_page="appearance"):
         super().__init__(title="Preferences", transient_for=window, modal=True)
         self.settings = window.settings
         self.on_changed = on_changed
         self.add_button("_Close", Gtk.ResponseType.CLOSE)
-        self.set_default_size(560, -1)
+        self.set_default_size(600, -1)
         self.connect("response", lambda d, r: d.destroy())
         s = self.settings
 
         notebook = Gtk.Notebook()
+        self.notebook = notebook
         self.get_content_area().pack_start(notebook, True, True, 0)
 
         # ---- Appearance
@@ -115,6 +119,10 @@ class PreferencesDialog(Gtk.Dialog):
         page.pack_start(frame("Folders and thumbnails", box), False, False, 0)
         notebook.append_page(page, Gtk.Label(label="Saving and Folders"))
 
+        # ---- Open With
+        self.open_with_page = OpenWithPage(window, self.settings, on_changed)
+        notebook.append_page(self.open_with_page, Gtk.Label(label="Open With"))
+
         self.theme.connect("changed", self._theme_changed)
         self.dark.connect("toggled", self._theme_changed)
         self.label_set.connect("changed", lambda *_: self._save_labels())
@@ -124,6 +132,8 @@ class PreferencesDialog(Gtk.Dialog):
         self.hidden.connect("toggled", self._other_changed)
         self._update_custom()
         self.show_all()
+        if start_page in self.PAGES:
+            notebook.set_current_page(self.PAGES.index(start_page))
 
     def _update_custom(self):
         self.custom_grid.set_sensitive(self.label_set.get_active_id() == "custom")

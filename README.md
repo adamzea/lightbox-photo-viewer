@@ -34,7 +34,7 @@ Other options:
 |---|---|
 | `sh install.sh --system` | Installs for every user, under `/usr/local` |
 | `sh install.sh --no-deps` | Skips installing Debian packages |
-| `sh packaging/build-deb.sh` | Builds `dist/lightbox-photo-viewer_1.2.1_all.deb`, which you install with `sudo apt install ./dist/lightbox-photo-viewer_1.2.1_all.deb` |
+| `sh packaging/build-deb.sh` | Builds `dist/lightbox-photo-viewer_1.3.0_all.deb`, which you install with `sudo apt install ./dist/lightbox-photo-viewer_1.3.0_all.deb` |
 | `python3 -m lightbox` | Runs it straight from this folder, without installing |
 | `sh uninstall.sh` | Removes it. Add `--purge` to also remove its settings. Your photos and `.xmp` files are never touched. |
 
@@ -66,13 +66,30 @@ lightbox-photo-viewer ~/Pictures/2024-06-Trip
   * The top line shows the photo's name, its rating as stars, its colored label and
     its size, the same way as under the thumbnails.
   * **Previous** (bottom left) and **Next** (bottom right) step through the photos,
-    with the **Zoom** control between them.
+    with the **Zoom** control and a **Close** button between them. **Close** (or
+    Escape) goes back to the thumbnails.
   * The **Zoom** drop-down offers Fit to Window and 25% to 800%.
   * The mouse wheel zooms in and out around the pointer.
   * Dragging with the left button moves around a zoomed photo.
   * Double-click (or Z) switches between Fit to Window and 100%.
   * Each photo opens fitted to the window. Previous and Next keep the zoom, which helps
     when comparing a burst.
+* **Right-click menu**: right-click a thumbnail, or the photo in the large view, for a
+  menu with these items:
+  * View Larger (or Back to Thumbnails)
+  * Star Rating
+  * Color Label
+  * Add Keywords
+  * Copy or Move To, which lists your copy and move presets
+  * Export, which lists your export presets
+  * Open With
+
+  Right-clicking a photo that isn't selected selects just that photo. Right-clicking
+  inside a selection keeps the whole selection, so the menu acts on all of it. The
+  Menu key or Shift+F10 opens the same menu from the keyboard.
+* **Open With**: **File > Open With** (and the right-click menu) opens the selected
+  photos in another program, such as RawTherapee, darktable or GIMP. See
+  [Open With programs](#open-with-programs) below.
 * **Hiding parts of the window**:
   * The thin bar beside each side panel has a small triangle. When it points toward
     the window edge, it hides the panel; when it points inward, it brings the panel
@@ -115,6 +132,7 @@ Shortcuts**.
 | Ctrl+K / Ctrl+E | Go to Keywords / Export |
 | F5, Alt+Up, Ctrl+O, F11 | Refresh, up one folder, open a folder, full screen |
 | Ctrl+N, Ctrl+W, Ctrl+Q | New window, close this window, quit (close all windows) |
+| Menu key or Shift+F10 | Open the right-click menu for the selected photos |
 
 Number keys never interfere with typing in text boxes.
 
@@ -206,6 +224,29 @@ with.
 
 * **Add Preset…** starts from whatever is set in the Export form below.
 * **Edit…** changes any of a preset's settings.
+
+## Open With programs
+
+**File > Open With** and the right-click menu's **Open With** list other programs. Pick
+one to open the selected photos in it. Manage the list in **Edit > Preferences > Open
+With**, or with **Change Open With Programs…** at the bottom of the menu.
+
+* **Add Installed Program…** lists the installed programs that say they open JPG or raw
+  photos.
+* **Add Command…** adds any program by its command, for example `rawtherapee`. Use
+  **Choose Program…** to pick it from the disk.
+* The selected photos are added at the end of the command. To put them somewhere
+  else, write `%F` where all of them go. Write `%f` to start the program once for each
+  photo.
+* **Edit…**, **Remove**, **Move Up** and **Move Down** change the list. Removing a
+  program only takes it off the menu; the program stays installed.
+
+The first time Lightbox starts, it adds the photo editors it finds: RawTherapee, ART,
+darktable, GIMP, digiKam and Krita. After that the list only changes when you change
+it. Opening more than 10 photos at once asks first.
+
+Lightbox doesn't notice files that the other program saves into the folder. Press
+**Refresh** (F5) to see them.
 
 ## Export and Lightroom / Camera Raw edits
 

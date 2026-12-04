@@ -95,13 +95,15 @@ def text_tile(px, text):
 
 
 class ThumbnailGrid(Gtk.ScrolledWindow):
-    def __init__(self, scheme, on_selection_changed, on_activated, on_visible_changed):
+    def __init__(self, scheme, on_selection_changed, on_activated, on_visible_changed,
+                 on_context_menu=None):
         super().__init__()
         self.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.scheme = scheme
         self._on_selection_changed = on_selection_changed
         self._on_activated = on_activated
         self._on_visible_changed = on_visible_changed
+        self._on_context_menu = on_context_menu
         self._visible_timer = 0
         self._quiet = False
         self.px = 192
@@ -132,6 +134,8 @@ class ThumbnailGrid(Gtk.ScrolledWindow):
 
         self.view.connect("selection-changed", self._selection_changed)
         self.view.connect("item-activated", self._item_activated)
+        self.view.connect("button-press-event", self._on_button_press)
+        self.view.connect("popup-menu", self._on_popup_menu)       # Menu key, Shift+F10
         self.get_vadjustment().connect("value-changed", lambda *_: self._visible_soon())
         self.view.connect("size-allocate", lambda *_: self._visible_soon())
         self.add(self.view)
@@ -239,6 +243,34 @@ class ThumbnailGrid(Gtk.ScrolledWindow):
     def _selection_changed(self, view):
         if not self._quiet:
             self._on_selection_changed(self.selected_items())
+
+    # ----- right-click menu
+    def select_for_menu(self, x, y):
+        """Right-click on a photo: select it, unless it's already part of the
+        selection (then the whole selection stays). True if a photo is there."""
+        path = self.view.get_path_at_pos(int(x), int(y))
+        if path is None:
+            return False
+        if not self.view.path_is_selected(path):
+            self.view.unselect_all()
+            self.view.select_path(path)
+        self.view.set_cursor(path, None, False)
+        return True
+
+    def _on_button_press(self, view, event):
+        if (event.type == Gdk.EventType.BUTTON_PRESS and event.button == 3
+                and self._on_context_menu is not None):
+            self.select_for_menu(event.x, event.y)
+            if self.selected_items():
+                self._on_context_menu(event, self.view)
+            return True
+        return False
+
+    def _on_popup_menu(self, view):
+        if self._on_context_menu is not None and self.selected_items():
+            self._on_context_menu(None, self.view)
+            return True
+        return False
 
     def _item_activated(self, view, path):
         index = self._index(path)

@@ -47,6 +47,9 @@ DEFAULTS = {
     "export_include_info": True,
     "export_include_gps": False,
     "last_transfer_folder": "",
+    # Open With programs (see openwith.py); installed editors are added once.
+    "open_with": [],
+    "open_with_detected": False,
     # Presets (see presets.py)
     "transfer_presets": [
         {"name": "Copy to Temp folder", "action": "copy", "folder": "~/Temp",

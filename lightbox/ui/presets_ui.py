@@ -30,20 +30,22 @@ def preset_button(name, description, callback, shortcut=None):
 
 
 class PresetManager(Gtk.Box):
-    """A list of presets with Add, Edit, Remove, Move Up and Move Down."""
+    """A list with Add, Edit, Remove, Move Up and Move Down (and extra buttons).
+    Used for presets and for Open With programs."""
 
-    def __init__(self, on_add, on_edit, on_remove, on_move):
+    def __init__(self, on_add, on_edit, on_remove, on_move, add_text="_Add Preset…",
+                 columns=("Button name", "What it does"), extra_buttons=()):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.on_edit = on_edit
         self.store = Gtk.ListStore(str, str)
         self.view = Gtk.TreeView(model=self.store)
         self.view.set_enable_search(False)
-        name_col = Gtk.TreeViewColumn("Button name", Gtk.CellRendererText(
+        name_col = Gtk.TreeViewColumn(columns[0], Gtk.CellRendererText(
             ellipsize=Pango.EllipsizeMode.END), text=0)
         name_col.set_resizable(True)
         name_col.set_min_width(120)
         self.view.append_column(name_col)
-        self.view.append_column(Gtk.TreeViewColumn("What it does", Gtk.CellRendererText(
+        self.view.append_column(Gtk.TreeViewColumn(columns[1], Gtk.CellRendererText(
             ellipsize=Pango.EllipsizeMode.END), text=1))
         self.view.get_selection().connect("changed", lambda *_: self._update())
         self.view.connect("row-activated", lambda *_: self._edit())
@@ -59,14 +61,15 @@ class PresetManager(Gtk.Box):
         flow.set_max_children_per_line(6)
         flow.set_column_spacing(6)
         flow.set_row_spacing(6)
-        self.add_button = button("_Add Preset…", on_add)
+        self.add_button = button(add_text, on_add)
+        extras = [button(text, callback) for text, callback in extra_buttons]
         self.edit_button = button("_Edit…", self._edit)
         self.remove_button = button("Re_move", lambda: self._with_index(on_remove))
         self.up_button = button("Move _Up", lambda: self._with_index(lambda i: on_move(i, -1)))
         self.down_button = button("Move _Down",
                                   lambda: self._with_index(lambda i: on_move(i, 1)))
-        for b in (self.add_button, self.edit_button, self.remove_button, self.up_button,
-                  self.down_button):
+        for b in [self.add_button] + extras + [self.edit_button, self.remove_button,
+                                               self.up_button, self.down_button]:
             child = Gtk.FlowBoxChild()
             child.set_can_focus(False)
             child.set_halign(Gtk.Align.START)

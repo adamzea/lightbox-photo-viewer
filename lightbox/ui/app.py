@@ -11,6 +11,7 @@ from gi.repository import Gio, GLib, Gtk
 
 from .. import APP_ID, APP_NAME
 from ..constants import photo_kind
+from ..openwith import detect_known_editors, load_programs, save_programs
 from ..settings import Settings
 from . import theme
 from .window import MainWindow
@@ -30,6 +31,18 @@ class LightboxApp(Gtk.Application):
         theme.remember_desktop_theme()
         theme.apply(self.settings)
         Gtk.Window.set_default_icon_name("image-x-generic")
+        self._add_installed_editors_once()
+
+    def _add_installed_editors_once(self):
+        """The first time, put installed photo editors (RawTherapee, darktable,
+        GIMP...) under Open With. After that the list is only changed in Preferences."""
+        if self.settings.get("open_with_detected"):
+            return
+        programs = load_programs(self.settings)
+        known = {p.desktop_id for p in programs}
+        programs += [p for p in detect_known_editors() if p.desktop_id not in known]
+        self.settings.set("open_with_detected", True)
+        save_programs(self.settings, programs)
 
     def main_windows(self):
         return [w for w in self.get_windows() if isinstance(w, MainWindow)]

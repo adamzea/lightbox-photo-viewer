@@ -230,7 +230,7 @@ Intent: one-click buttons that send the selected photos somewhere. Examples:
   the thumbnails, shared through `grid.rating_markup` and
   `grid.label_markup`) and the pixel size, and it wraps when narrow. The
   bottom bar has Previous (left), the Zoom drop-down (center) and Next
-  (right).
+  (right). A Close button was added beside Zoom on 2026-12-04.
 
 ## Taskbar "Launch New Instance" (fix after 1.2.0)
 
@@ -257,6 +257,41 @@ Intent: one-click buttons that send the selected photos somewhere. Examples:
   stable.
 - **Verified:** with the real panel, its right-click "Launch New Instance"
   opens a new window.
+
+## Changes 2026-12-04 (version 1.3.0)
+
+- **Close in the large view:** a Close button sits next to the Zoom drop-down
+  in the center of the bottom bar. It does the same as Escape and Back to
+  Thumbnails.
+- **Open With:**
+  - **Model:** `lightbox/openwith.py` stores the list in the `open_with`
+    setting. Each entry has a name and either a desktop file id (launched with
+    `Gio.DesktopAppInfo`, so its own Exec line and `%f`/`%F` handling apply) or
+    a command line.
+  - **Commands:** the command is split like a shell would. `%F` takes all
+    paths and `%f` starts the program once per path; otherwise the paths are
+    appended. It is launched with `GLib.spawn_async` (no shell), and missing
+    programs are reported in words.
+  - **Detection:** on first start, installed RawTherapee, ART, darktable, GIMP,
+    digiKam and Krita are added once (`open_with_detected`).
+  - **Preferences:** a fourth page, Open With, reuses `PresetManager` with Add
+    Installed Program… (programs registered for JPG or raw types) and Add
+    Command….
+  - **Menus:** File > Open With lists the programs, then Change Open With
+    Programs…, which opens Preferences at that page. More than 10 photos asks
+    first.
+- **Right-click menu:** on thumbnails and on the large photo (also the Menu key
+  and Shift+F10). It has these items:
+  - View Larger / Back to Thumbnails
+  - Star Rating and Color Label
+  - Add Keywords…
+  - Copy or Move To (the presets, Another Folder…, Change Presets…)
+  - Export (Export tab settings, then the presets)
+  - Open With
+
+  The submenus are built by the same helpers as the menu bar's, so they always
+  match. A right-click on an unselected photo selects just it; inside a
+  selection the selection stays.
 
 ## Left to the builder
 

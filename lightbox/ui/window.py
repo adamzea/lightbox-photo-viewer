@@ -12,6 +12,8 @@ from ..labels import COLOR_WORDS, COLORS, LabelScheme
 from ..library import SORT_KEYS, scan_folder, sort_items
 from ..loader import FolderLoader
 from ..metadata import MetadataWriteError, merge_keywords, read_photo_meta, write_photo_meta
+from .. import openwith
+from ..openwith import load_programs
 from ..presets import load_export_presets, load_transfer_presets, short_path
 from ..previews import fit_pixbuf, load_pixbuf
 from ..thumbcache import ThumbCache
@@ -27,7 +29,7 @@ from .panel_transfer import TransferPanel
 from .panes import PanelSwitcher, SidePane, make_shrinkable
 from .prefs import PreferencesDialog
 from .viewer import PhotoViewer
-from .widgets import button, hbox, mnemonic_label, set_margins, show_message, vbox
+from .widgets import button, confirm, hbox, mnemonic_label, set_margins, show_message, vbox
 
 DIGITS = {}
 for _n in range(10):
@@ -59,6 +61,7 @@ SHORTCUTS = [
     ("Ctrl+N", "Open another window"),
     ("Ctrl+W", "Close this window"),
     ("Ctrl+Q", "Quit (close all windows)"),
+    ("Menu key or Shift+F10", "Open the right-click menu for the selected photos"),
 ]
 
 
@@ -106,9 +109,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self.folders.connect("folder-chosen", lambda w, p: self.open_folder(p, reveal=False))
 
         self.grid = ThumbnailGrid(self.scheme, self._on_selection_changed, self.open_viewer,
-                                  self._on_visible_changed)
+                                  self._on_visible_changed, self.show_photo_menu)
         self.grid.set_px(THUMB_PX[self.thumb_key])
-        self.viewer = PhotoViewer(self.scheme, self.viewer_previous, self.viewer_next)
+        self.viewer = PhotoViewer(self.scheme, self.viewer_previous, self.viewer_next,
+                                  self.close_viewer, self.show_photo_menu)
         self.stack = Gtk.Stack()
         self.stack.add_named(self.grid, "grid")
         self.stack.add_named(self._build_message_page(), "message")
@@ -220,6 +224,8 @@ class MainWindow(Gtk.ApplicationWindow):
              "<Control>e")
         self.export_preset_menu = submenu(m, "Export With _Preset")
         m.append(Gtk.SeparatorMenuItem())
+        self.open_with_menu = submenu(m, "Open _With")
+        m.append(Gtk.SeparatorMenuItem())
         item(m, "_Close Window", self.close, "<Control>w")
         item(m, "_Quit (Close All Windows)", self.quit_all, "<Control>q")
 
@@ -243,20 +249,8 @@ class MainWindow(Gtk.ApplicationWindow):
         item(zoom, "Zoom _In", self.viewer_zoom_in, shown="plus")
         item(zoom, "Zoom _Out", self.viewer_zoom_out, shown="minus")
         m.append(Gtk.SeparatorMenuItem())
-        r = submenu(m, "Star _Rating")
-        item(r, "_No Rating", lambda: self.set_rating(0), shown="0")
-        for n in range(1, 6):
-            item(r, "_%d Star%s" % (n, "" if n == 1 else "s"),
-                 lambda n=n: self.set_rating(n), shown=str(n))
-        r.append(Gtk.SeparatorMenuItem())
-        item(r, "_Rejected", lambda: self.set_rating(-1), shown="<Alt>Delete")
-        lab = submenu(m, "Color _Label")
-        item(lab, "_No Label", lambda: self.set_label(None))
-        self.label_menu_items = {}
-        for i, color in enumerate(COLORS):
-            self.label_menu_items[color] = item(
-                lab, "_" + COLOR_WORDS[color], lambda c=color: self.set_label(c),
-                shown=str(6 + i) if i < 4 else None)
+        self._fill_rating_menu(submenu(m, "Star _Rating"))
+        self._fill_label_menu(submenu(m, "Color _Label"))
         m.append(Gtk.SeparatorMenuItem())
         item(m, "Add _Keywords…", self.focus_keywords, "<Control>k")
         m.append(Gtk.SeparatorMenuItem())
@@ -873,41 +867,134 @@ class MainWindow(Gtk.ApplicationWindow):
             self.transfer_panel.refresh_presets()
             self.export_panel.refresh_presets()
 
+    # ----- menus shared by the menu bar and the right-click menu
+    @staticmethod
+    def _menu_item(menu, text, callback, shown=None, mnemonic=False):
+        mi = (Gtk.MenuItem.new_with_mnemonic if mnemonic else Gtk.MenuItem.new_with_label)(text)
+        mi.connect("activate", lambda *_: callback())
+        if shown:
+            key, mods = Gtk.accelerator_parse(shown)
+            mi.get_child().set_accel(key, mods)   # shown only; the key itself is handled in _on_key
+        menu.append(mi)
+        return mi
+
+    @staticmethod
+    def _submenu(menu, text):
+        mi = Gtk.MenuItem.new_with_mnemonic(text)
+        inner = Gtk.Menu()
+        mi.set_submenu(inner)
+        menu.append(mi)
+        return inner
+
+    def _fill_rating_menu(self, menu):
+        add = self._menu_item
+        add(menu, "_No Rating", lambda: self.set_rating(0), "0", True)
+        for n in range(1, 6):
+            add(menu, "_%d Star%s" % (n, "" if n == 1 else "s"),
+                lambda n=n: self.set_rating(n), str(n), True)
+        menu.append(Gtk.SeparatorMenuItem())
+        add(menu, "_Rejected", lambda: self.set_rating(-1), "<Alt>Delete", True)
+
+    def _fill_label_menu(self, menu):
+        add = self._menu_item
+        add(menu, "_No Label", lambda: self.set_label(None), None, True)
+        for i, color in enumerate(COLORS):
+            add(menu, "_" + COLOR_WORDS[color], lambda c=color: self.set_label(c),
+                str(6 + i) if i < 4 else None, True)
+
+    def _fill_transfer_menu(self, menu):
+        add = self._menu_item
+        for index, preset in enumerate(load_transfer_presets(self.settings)):
+            add(menu, preset.name, lambda i=index: self.run_transfer_preset(i),
+                "<Control><Alt>%d" % (index + 1) if index < 9 else None)
+        if menu.get_children():
+            menu.append(Gtk.SeparatorMenuItem())
+        add(menu, "Copy to Another Folder…", lambda: self.transfer_panel.run_other("copy"))
+        add(menu, "Move to Another Folder…", lambda: self.transfer_panel.run_other("move"))
+        menu.append(Gtk.SeparatorMenuItem())
+        add(menu, "Change Copy and Move Presets…", lambda: self.show_tab(self.transfer_panel))
+
+    def _fill_export_menu(self, menu):
+        add = self._menu_item
+        for index, preset in enumerate(load_export_presets(self.settings)):
+            add(menu, preset.name, lambda i=index: self.run_export_preset(i))
+        if menu.get_children():
+            menu.append(Gtk.SeparatorMenuItem())
+        add(menu, "Change Export Presets…", lambda: self.show_tab(self.export_panel))
+
+    def _fill_open_with_menu(self, menu):
+        add = self._menu_item
+        for program in load_programs(self.settings):
+            add(menu, program.name, lambda p=program: self.open_with(p))
+        if not menu.get_children():
+            none = Gtk.MenuItem.new_with_label("No programs yet")
+            none.set_sensitive(False)
+            menu.append(none)
+        menu.append(Gtk.SeparatorMenuItem())
+        add(menu, "Change Open With Programs…", self.show_open_with_preferences)
+
     def _rebuild_preset_menus(self):
-        for menu in (self.transfer_menu, self.export_preset_menu):
+        for menu, fill in ((self.transfer_menu, self._fill_transfer_menu),
+                           (self.export_preset_menu, self._fill_export_menu),
+                           (self.open_with_menu, self._fill_open_with_menu)):
             for child in menu.get_children():
                 menu.remove(child)
+            fill(menu)
+            menu.show_all()
 
-        def add(menu, text, callback, shown=None):
-            mi = Gtk.MenuItem.new_with_label(text)
-            mi.connect("activate", lambda *_: callback())
-            if shown:
-                key, mods = Gtk.accelerator_parse(shown)
-                mi.get_child().set_accel(key, mods)
-            menu.append(mi)
-            return mi
-
-        for index, preset in enumerate(load_transfer_presets(self.settings)):
-            add(self.transfer_menu, preset.name, lambda i=index: self.run_transfer_preset(i),
-                "<Control><Alt>%d" % (index + 1) if index < 9 else None)
-        if self.transfer_menu.get_children():
-            self.transfer_menu.append(Gtk.SeparatorMenuItem())
-        add(self.transfer_menu, "Copy to Another Folder…",
-            lambda: self.transfer_panel.run_other("copy"))
-        add(self.transfer_menu, "Move to Another Folder…",
-            lambda: self.transfer_panel.run_other("move"))
-        self.transfer_menu.append(Gtk.SeparatorMenuItem())
-        add(self.transfer_menu, "Change Copy and Move Presets…",
-            lambda: self.show_tab(self.transfer_panel))
-
-        for index, preset in enumerate(load_export_presets(self.settings)):
-            add(self.export_preset_menu, preset.name, lambda i=index: self.run_export_preset(i))
-        if self.export_preset_menu.get_children():
-            self.export_preset_menu.append(Gtk.SeparatorMenuItem())
-        add(self.export_preset_menu, "Change Export Presets…",
+    def show_photo_menu(self, event=None, widget=None):
+        """The right-click menu for the selected photos (or the one in the large view)."""
+        items = self.target_items()
+        if not items:
+            return False
+        in_viewer = self.stack.get_visible_child_name() == "viewer"
+        add, sub = self._menu_item, self._submenu
+        menu = Gtk.Menu()
+        if in_viewer:
+            add(menu, "_Back to Thumbnails", self.close_viewer, "Escape", True)
+        else:
+            add(menu, "_View Larger", self.view_selected, "Return", True)
+        menu.append(Gtk.SeparatorMenuItem())
+        self._fill_rating_menu(sub(menu, "Star _Rating"))
+        self._fill_label_menu(sub(menu, "Color _Label"))
+        add(menu, "Add _Keywords…", self.focus_keywords, "<Control>k", True)
+        menu.append(Gtk.SeparatorMenuItem())
+        self._fill_transfer_menu(sub(menu, "_Copy or Move To"))
+        export = sub(menu, "_Export")
+        add(export, "Export With the Export Tab's Settings…",
             lambda: self.show_tab(self.export_panel))
-        self.transfer_menu.show_all()
-        self.export_preset_menu.show_all()
+        export.append(Gtk.SeparatorMenuItem())
+        self._fill_export_menu(export)
+        self._fill_open_with_menu(sub(menu, "Open _With"))
+        menu.show_all()
+        widget = widget or (self.viewer.area if in_viewer else self.grid.view)
+        menu.attach_to_widget(widget, None)
+        self._photo_menu = menu            # keep it alive while it's shown
+        if event is not None:
+            menu.popup_at_pointer(event)
+        else:                              # Menu key or Shift+F10
+            menu.popup_at_widget(widget, Gdk.Gravity.CENTER, Gdk.Gravity.NORTH_WEST, None)
+        return True
+
+    def open_with(self, program):
+        items = self.target_items()
+        if not items:
+            self.flash_status("Select one or more photos first, then choose Open With.")
+            return
+        if len(items) > 10 and not confirm(
+                self, "Open %d photos in %s?" % (len(items), program.name),
+                "Each photo may open in its own window or tab.", "_Open Them"):
+            return
+        try:
+            openwith.open_with(program, [i.path for i in items])
+        except openwith.OpenWithError as e:
+            show_message(self, "The photos couldn't be opened", str(e))
+            return
+        self.flash_status("Opening %s in %s…" % (
+            items[0].name if len(items) == 1 else "%d photos" % len(items), program.name))
+
+    def show_open_with_preferences(self):
+        PreferencesDialog(self, self.on_preferences_changed, start_page="open_with")
 
     def run_transfer_preset(self, index):
         presets = load_transfer_presets(self.settings)
@@ -1180,6 +1267,8 @@ class MainWindow(Gtk.ApplicationWindow):
             window.apply_preferences(changed)
 
     def apply_preferences(self, changed):
+        if "open_with" in changed:
+            self._rebuild_preset_menus()
         if "labels" in changed:
             self.scheme = self._make_scheme()
             self.grid.scheme = self.scheme

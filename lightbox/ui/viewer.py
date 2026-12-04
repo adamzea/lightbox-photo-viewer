@@ -23,9 +23,10 @@ def zoom_percent(scale):
 
 
 class PhotoViewer(Gtk.Box):
-    def __init__(self, scheme, on_previous, on_next):
+    def __init__(self, scheme, on_previous, on_next, on_close=None, on_context_menu=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.scheme = scheme
+        self._on_context_menu = on_context_menu
         self.item = None
         self.image_size = None        # (width, height) of the full photo
         self.levels = []              # [(factor, cairo surface)], largest first
@@ -45,14 +46,20 @@ class PhotoViewer(Gtk.Box):
         self.pack_start(self.info, False, False, 0)
         self.pack_start(Gtk.Separator(), False, False, 0)
 
-        # Bottom: Previous in the left corner, Zoom in the middle, Next in the right corner.
+        # Bottom: Previous in the left corner, Zoom and Close in the middle, Next in
+        # the right corner.
         bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         set_margins(bar, 6)
         self.prev_button = button("_Previous", on_previous, "Show the previous photo (Left arrow)")
         self.next_button = button("_Next", on_next, "Show the next photo (Right arrow)")
         self.zoom_button = self._build_zoom_button()
+        self.close_button = button("_Close", on_close or (lambda: None),
+                                   "Close the large view and go back to the thumbnails (Escape)")
+        middle = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        middle.pack_start(self.zoom_button, False, False, 0)
+        middle.pack_start(self.close_button, False, False, 0)
         bar.pack_start(self.prev_button, False, False, 0)
-        bar.set_center_widget(self.zoom_button)
+        bar.set_center_widget(middle)
         bar.pack_end(self.next_button, False, False, 0)
         self.bottom_bar = bar
 
@@ -67,6 +74,7 @@ class PhotoViewer(Gtk.Box):
         self.area.connect("button-release-event", self._on_release)
         self.area.connect("motion-notify-event", self._on_motion)
         self.area.connect("scroll-event", self._on_scroll)
+        self.area.connect("popup-menu", self._on_popup_menu)     # Menu key, Shift+F10
         self._resize_pending = False
         self.area.connect("size-allocate", self._on_size_allocate)
         overlay = Gtk.Overlay()
@@ -297,8 +305,17 @@ class PhotoViewer(Gtk.Box):
         window.set_cursor(cursor)
 
     # ----- mouse
+    def _on_popup_menu(self, widget):
+        if self._on_context_menu is not None and self.item is not None:
+            return bool(self._on_context_menu(None, self.area))
+        return False
+
     def _on_press(self, widget, event):
         widget.grab_focus()
+        if (event.button == 3 and event.type == Gdk.EventType.BUTTON_PRESS
+                and self._on_context_menu is not None and self.item is not None):
+            self._on_context_menu(event, self.area)
+            return True
         if event.button != 1 or not self.image_size:
             return False
         if event.type == Gdk.EventType._2BUTTON_PRESS:
